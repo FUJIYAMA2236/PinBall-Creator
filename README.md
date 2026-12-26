@@ -15,7 +15,7 @@ Copyright © 2026 FUJIYAMA2236 — [MIT License](LICENSE)
 
 ## はじめかた
 
-1. `index.html` をダブルクリック（Chrome / Edge / Safari / Firefox）。本体の `public/index.html` が開きます
+1. `public/index.html` をダブルクリック（Chrome / Edge / Safari / Firefox）
 2. 最初に出てくる画面で **ひな形** を選ぶ
 3. 左の「パーツ」をテーブルへドラッグして置く・消す・動かす
 4. **▶ テストプレイ** ですぐ遊んで確認
@@ -126,7 +126,7 @@ PCのキーは上の表が初期設定です。エディタのテーブル設定
 
 ## スマホで遊んでもらうには
 
-- 書き出した `.html` を Web に置く（GitHub Pages、Netlify Drop など）と、URLを送るだけで誰でも遊べます
+- 書き出した `.html` を Web に置く（Cloudflare Pages、Netlify Drop など）と、URLを送るだけで誰でも遊べます
 - ファイルを直接スマホに送り、ブラウザで開いても遊べます
 - 書き出したHTMLはエディタの「開く」で読み込めるので、あとから再編集もできます
 
@@ -152,9 +152,8 @@ PCのキーは上の表が初期設定です。エディタのテーブル設定
 ## ファイル構成
 
 ```
-index.html               本体（public/index.html）への案内。これを開けば本体が開く
 public/                  ツール一式（Webに置くのはこのフォルダの中身だけ）
-  index.html             エディタ本体
+  index.html             エディタ本体（これを開く）
   css/editor.css         エディタの見た目
   js/engine.js           ゲームエンジン（物理演算・立体/平面の描画・タッチ操作・効果音）
   js/editor.js           エディタ（パーツ配置・外観の確認・設定パネル・書き出し）

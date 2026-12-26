@@ -10,7 +10,7 @@ Copyright © 2026 FUJIYAMA2236 — [MIT License](LICENSE)
 
 ## Getting started
 
-1. Open `index.html` (Chrome / Edge / Safari / Firefox) — it takes you to `public/index.html`
+1. Open `public/index.html` (Chrome / Edge / Safari / Firefox)
 2. Pick a **template**
 3. Drag **parts** from the left panel onto the table; move, reshape or delete them
 4. Try it with **▶ Test play**
@@ -95,7 +95,7 @@ The desktop keys above are the defaults. In the editor, *Keyboard controls (PC)*
 
 ## Sharing your game
 
-- Put the exported `.html` on the web (GitHub Pages, Netlify Drop, etc.) and anyone can play from the URL
+- Put the exported `.html` on the web (Cloudflare Pages, Netlify Drop, etc.) and anyone can play from the URL
 - You can also send the file to a phone and open it in the browser
 - Exported HTML can be opened again in the editor with "Open" for further editing
 
@@ -119,9 +119,8 @@ The desktop keys above are the defaults. In the editor, *Keyboard controls (PC)*
 ## Files
 
 ```
-index.html               Forwards to public/index.html (open this)
 public/                  The whole tool (only the contents of this folder go on the web)
-  index.html             The editor
+  index.html             The editor (open this)
   css/editor.css         Editor styles
   js/engine.js           Game engine (physics, 3D / flat rendering, touch input, sound)
   js/editor.js           Editor (parts, look preview, inspector, export)
