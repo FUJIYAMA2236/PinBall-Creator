@@ -114,7 +114,8 @@ svg .fill { fill: currentColor; stroke: none; }
   background-image: radial-gradient(rgba(255, 255, 255, .06) 1px, transparent 1px);
   background-size: 22px 22px;
 }
-#stage { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+#stage, #stage3d { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+#stage3d[hidden] { display: none; }
 .stage-tools {
   position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
   display: flex; align-items: center; gap: 4px; padding: 4px;
@@ -123,6 +124,19 @@ svg .fill { fill: currentColor; stroke: none; }
 }
 .stage-tools button { height: 30px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-weight: 800; }
 .stage-tools button:hover { background: var(--panel3); }
+.stage-tools .seg.mode { flex-wrap: nowrap; }
+.stage-tools .seg.mode button { height: 26px; white-space: nowrap; }
+.stage-tools .seg.mode button.on:hover { background: var(--accent); }
+.stage-wrap.looking .edit-only { display: none; }
+.look-panel {
+  position: absolute; left: 12px; top: 12px; width: 226px; max-height: calc(100% - 84px); overflow-y: auto; padding: 10px 12px 12px;
+  background: rgba(21, 26, 46, .92); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .4); backdrop-filter: blur(6px); scrollbar-width: thin;
+}
+.look-panel[hidden] { display: none; }
+.look-panel .look-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.look-panel .x { width: 26px; height: 26px; font-size: 16px; }
+.look-panel .note { margin: 4px 0 8px; }
 .stage-tools .divider { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .chk { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; height: 30px; border-radius: 8px; cursor: pointer; user-select: none; }
 .chk:hover { background: var(--panel3); }

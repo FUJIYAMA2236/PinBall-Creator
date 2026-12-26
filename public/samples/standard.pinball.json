@@ -33,7 +33,11 @@
     "keysNudgeL": "KeyX",
     "keysNudgeR": "Period",
     "keysNudgeUp": "ArrowUp",
-    "lang": "auto"
+    "lang": "auto",
+    "view": "3d",
+    "camTilt": 36,
+    "camFollow": true,
+    "relief": 1
   },
   "objects": [
     {
@@ -45,7 +49,8 @@
       "y2": 190,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o2",
@@ -58,7 +63,8 @@
       "y2": 14,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o3",
@@ -71,7 +77,8 @@
       "y2": 190,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o4",
@@ -82,7 +89,8 @@
       "y2": 820,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o5",
@@ -93,7 +101,8 @@
       "y2": 300,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o6",
@@ -121,7 +130,8 @@
       "y2": 890,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o9",
@@ -132,7 +142,8 @@
       "y2": 890,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o10",
@@ -171,7 +182,8 @@
       "y3": 780,
       "color": "#36e0ff",
       "score": 10,
-      "power": 560
+      "power": 560,
+      "tall": 1
     },
     {
       "id": "o13",
@@ -184,7 +196,8 @@
       "y3": 780,
       "color": "#36e0ff",
       "score": 10,
-      "power": 560
+      "power": 560,
+      "tall": 1
     },
     {
       "id": "o14",
@@ -194,7 +207,8 @@
       "r": 28,
       "color": "#ff3d81",
       "score": 100,
-      "power": 620
+      "power": 620,
+      "tall": 1
     },
     {
       "id": "o15",
@@ -204,7 +218,8 @@
       "r": 28,
       "color": "#ff3d81",
       "score": 100,
-      "power": 620
+      "power": 620,
+      "tall": 1
     },
     {
       "id": "o16",
@@ -214,7 +229,8 @@
       "r": 28,
       "color": "#ffd23f",
       "score": 100,
-      "power": 620
+      "power": 620,
+      "tall": 1
     },
     {
       "id": "o17",

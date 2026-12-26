@@ -1,0 +1,8 @@
+# Local development settings
+.claude/
+
+# Generated single-file editor (node tools/build-single.js)
+dist/
+
+# Internal notes (not published)
+internal/

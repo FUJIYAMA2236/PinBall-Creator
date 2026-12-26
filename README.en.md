@@ -4,16 +4,18 @@
 
 Build **your own pinball game** in the browser and export it as **a single HTML file**.
 Exported games run on phones and desktops — just open the file. No install, no server.
+Games can look **3D** or **flat (2D)**.
 
 Copyright © 2026 FUJIYAMA2236 — [MIT License](LICENSE)
 
 ## Getting started
 
-1. Open `index.html` (Chrome / Edge / Safari / Firefox)
+1. Open `index.html` (Chrome / Edge / Safari / Firefox) — it takes you to `public/index.html`
 2. Pick a **template**
 3. Drag **parts** from the left panel onto the table; move, reshape or delete them
 4. Try it with **▶ Test play**
-5. **Export HTML** when you're done
+5. Check the look (3D or flat, camera tilt…) with **Look**
+6. **Export HTML** when you're done
 
 Your work is autosaved in the browser. Use **Save** to keep a `.pinball.json` file you can take elsewhere.
 
@@ -26,9 +28,9 @@ Your work is autosaved in the browser. Use **Save** to keep a `.pinball.json` fi
 
 | File | What it is |
 |---|---|
-| `samples/galaxy-drive.html` | A finished sample game — open it and play |
-| `samples/galaxy-drive.pinball.json` | Its project file — open it in the editor to remix |
-| `samples/standard.html` / `.pinball.json` | The "Standard" template, exported as-is |
+| `public/samples/galaxy-drive.html` | A finished sample game — open it and play |
+| `public/samples/galaxy-drive.pinball.json` | Its project file — open it in the editor to remix |
+| `public/samples/standard.html` / `.pinball.json` | The "Standard" template, exported as-is |
 
 ## Editor controls
 
@@ -45,6 +47,8 @@ Your work is autosaved in the browser. Use **Save** to keep a `.pinball.json` fi
 | Pick an overlapped part | Click the same spot again |
 | Menu | Right-click (long-press on touch) |
 | Zoom / pan | Wheel or pinch; `Space`+drag or right-drag |
+| Switch Edit / Look | The buttons below the table, or `V` |
+| Look around in 3D | Drag on empty space (wheel to zoom, `Space`+drag to pan) |
 | Delete / duplicate | `Delete`, `Ctrl+D` |
 | Undo / redo | `Ctrl+Z`, `Ctrl+Y` |
 | Copy / paste | `Ctrl+C`, `Ctrl+V` |
@@ -66,6 +70,8 @@ Your work is autosaved in the browser. Use **Save** to keep a `.pinball.json` fi
 | Flipper | Player-controlled paddle. **Shape (left-/right-hand)** and **button (Left/Right)** are set separately, so an upper flipper can move with the opposite button (marked L / R in the editor) |
 | Plunger | Where the ball comes out (one per table) |
 | Text / Decoration light | Visual only (no collision) |
+
+**Look (3D / flat)**: "Look" below the table shows it exactly as it appears in the exported game; you can select and move parts there, too. Choose 3D or flat, the *camera tilt* (0 = straight down; slightly reduced on tall phone screens so the table stays large) and the *part height* (walls, curves, posts, bumpers and slingshots also have their own *Height*). The look never changes how the ball moves. Projects made with earlier versions open flat; switch them to 3D with one click. 3D uses WebGL2; on devices without it, or when it runs slowly, the game lowers the quality or shows the flat view automatically.
 
 **Background image**: choose one in the table settings or drop an image file onto the window. By default it is shown only *inside the frame* (the area enclosed by walls, curves and flippers is detected automatically) and anything outside is trimmed. Use *Adjust by dragging on the table* to move/zoom it, and *Image opacity* to make parts stand out. *Color behind the image* sets what shows through a faded image or the margins of "Whole image" ("None" keeps the background gradient).
 
@@ -93,6 +99,12 @@ The desktop keys above are the defaults. In the editor, *Keyboard controls (PC)*
 - You can also send the file to a phone and open it in the browser
 - Exported HTML can be opened again in the editor with "Open" for further editing
 
+## Safety
+
+- Neither the editor nor exported games send your work or input anywhere. Exported HTML forbids all network access through a Content Security Policy
+- Project files are checked item by item when opened (unknown items dropped, numbers limited to a valid range, only embedded image data accepted)
+- Test play runs in a frame that is isolated from the editor
+
 ## License & rights
 
 - **Copyright**: © 2026 FUJIYAMA2236
@@ -107,14 +119,17 @@ The desktop keys above are the defaults. In the editor, *Keyboard controls (PC)*
 ## Files
 
 ```
-index.html              The editor (open this)
-css/editor.css          Editor styles
-js/engine.js            Game engine (physics, rendering, touch input, sound)
-js/editor.js            Editor (parts, handles, inspector, export)
-js/templates.js         Templates and sample data
-samples/                Sample games and projects
-tools/build-samples.js  Rebuilds samples/ (node tools/build-samples.js)
-tools/build-single.js   Bundles the editor into one HTML file (node tools/build-single.js → dist/pinball-maker.html)
-LICENSE                 MIT License
-THIRD-PARTY-NOTICES.md  Notes on third-party code and assets (none bundled)
+index.html               Forwards to public/index.html (open this)
+public/                  The whole tool (only the contents of this folder go on the web)
+  index.html             The editor
+  css/editor.css         Editor styles
+  js/engine.js           Game engine (physics, 3D / flat rendering, touch input, sound)
+  js/editor.js           Editor (parts, look preview, inspector, export)
+  js/templates.js        Templates and sample data
+  samples/               Sample games and projects
+  404.html, _headers     "Page not found" page and security headers for web hosting
+tools/build-samples.js   Rebuilds public/samples/ (node tools/build-samples.js)
+tools/build-single.js    Bundles the editor into one HTML file (node tools/build-single.js → dist/pinball-maker.html)
+LICENSE                  MIT License
+THIRD-PARTY-NOTICES.md   Notes on third-party code and assets (none bundled)
 ```

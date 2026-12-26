@@ -3,14 +3,14 @@
  *
  * 1ファイル版の作成
  *   node tools/build-single.js
- * index.html が読み込んでいる CSS / JS をすべて埋め込んで dist/pinball-maker.html を作ります。
+ * public/index.html が読み込んでいる CSS / JS をすべて埋め込んで dist/pinball-maker.html を作ります。
  * このファイル1つを渡せば、受け取った人はブラウザで開くだけでエディタを使えます。
  */
 const fs = require('fs');
 const path = require('path');
 
-const root = path.join(__dirname, '..');
-const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const root = path.join(__dirname, '..'), site = path.join(root, 'public');
+const read = (p) => fs.readFileSync(path.join(site, p), 'utf8');
 
 // 埋め込むとタグが途中で閉じてしまう文字列がないか確かめる
 function checked(code, tag, file) {

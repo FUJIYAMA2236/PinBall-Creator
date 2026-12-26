@@ -3,14 +3,14 @@
  *
  * サンプルの書き出し（開発用）
  *   node tools/build-samples.js
- * js/templates.js のサンプルから、samples/ にプロジェクト(JSON)と遊べるHTMLを作ります。
+ * public/js/templates.js のサンプルから、public/samples/ にプロジェクト(JSON)と遊べるHTMLを作ります。
  * エディタの「HTML書き出し」と同じ処理です。
  */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const root = path.join(__dirname, '..');
+const root = path.join(__dirname, '..', 'public');   // 公開するファイル一式
 const ctx = { window: {}, console };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'js/engine.js'), 'utf8'), ctx);
@@ -30,5 +30,5 @@ for (const t of ctx.window.PINBALL_TEMPLATES) {
   project.objects.forEach((o, i) => { o.id = 'o' + (i + 1); });
   fs.writeFileSync(path.join(outDir, name + '.pinball.json'), JSON.stringify(project, null, 2) + '\n');
   fs.writeFileSync(path.join(outDir, name + '.html'), E.buildStandaloneHTML(project, engineSrc));
-  console.log('wrote samples/' + name + '.pinball.json, samples/' + name + '.html');
+  console.log('wrote public/samples/' + name + '.pinball.json, public/samples/' + name + '.html');
 }

@@ -60,6 +60,8 @@
     'zoomOut.t': P2('縮小', 'Zoom out'), 'zoomIn.t': P2('拡大', 'Zoom in'),
     fit: P2('全体', 'Fit'), 'fit.t': P2('全体を表示', 'Show the whole table'),
     snap: P2('吸着', 'Snap'), 'snap.t': P2('パーツを10マス単位でそろえる', 'Snap parts to a 10-unit grid'),
+    edit: P2('編集', 'Edit'), 'edit.t': P2('真上から見てパーツを置く（V で切り替え）', 'Edit from above (V to switch)'),
+    look: P2('外観', 'Look'), 'look.t': P2('書き出したゲームと同じ見た目で確認する（V で切り替え）', 'See the table as it looks in the exported game (V to switch)'),
     grid: P2('方眼', 'Grid'), 'grid.t': P2('方眼と左右対称の軸を表示', 'Show the grid and the mirror axis'),
     openFile: P2('ファイルから開く…', 'Open a file…'),
     playTitle: P2('テストプレイ', 'Test play'), phone: P2('スマホ表示', 'Phone'), pc: P2('PC表示', 'Desktop'),
@@ -92,6 +94,7 @@
     options: [['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D']] };
   const bounce = range('bounce', P2('はね返り', 'Bounciness'), 0.1, 0.95, 0.05);
   const thick = range('thick', P2('太さ', 'Thickness'), 2, 16, 1);
+  const tall = range('tall', P2('高さ（立体表示）', 'Height (3D look)'), 0.3, 3, 0.1, P2('見た目だけの高さ。ボールの当たり方は変わりません', 'Looks only. It does not change how the ball bounces'));
   const size = (min, max) => range('r', P2('大きさ', 'Size'), min, max, 1);
   const kick = (max) => range('power', P2('はじく強さ', 'Kick strength'), 200, max, 20);
   const angle = (step) => range('angle', P2('回転', 'Rotation'), -180, 180, step);
@@ -102,16 +105,16 @@
       desc: P2('まっすぐな壁。両端の●をドラッグすると長さや向きが変わります。',
         'A straight wall. Drag the ● at either end to change its length and direction.'),
       make: (x, y) => ({ x1: x - 60, y1: y, x2: x + 60, y2: y }),
-      props: [color(true), thick, bounce] },
+      props: [color(true), thick, tall, bounce] },
     { type: 'curve', cat: CAT.wall, name: P2('カーブ壁', 'Curve'), full: P2('カーブ壁', 'Curved wall'),
       desc: P2('曲がった壁。両端の●と、まん中の◆をドラッグして曲がり具合を調整します。',
         'A curved wall. Drag the ● ends and the ◆ in the middle to shape the curve.'),
       make: (x, y) => ({ x1: x - 70, y1: y + 30, cx: x, cy: y - 50, x2: x + 70, y2: y + 30 }),
-      props: [color(true), thick, bounce] },
+      props: [color(true), thick, tall, bounce] },
     { type: 'post', cat: CAT.wall, name: P2('ポスト', 'Post'),
       desc: P2('小さな丸いゴムの柱。レーンの仕切りや通り道づくりに。', 'A small round rubber post. Handy for lane dividers and paths.'),
       make: (x, y) => ({ x, y }),
-      props: [color(), size(3, 24), bounce] },
+      props: [color(), size(3, 24), tall, bounce] },
     { type: 'gate', cat: CAT.wall, name: P2('ゲート', 'Gate'), full: P2('ワンウェイゲート', 'One-way gate'),
       desc: P2('矢印の向きにだけボールを通す扉。発射レーンの出口などに使います。',
         'Lets the ball through only in the arrow direction. Use it at the exit of the plunger lane.'),
@@ -120,14 +123,14 @@
     { type: 'bumper', cat: CAT.score, name: P2('バンパー', 'Bumper'),
       desc: P2('当たるとボールを勢いよくはじき返す、ピンボールの主役。', 'Kicks the ball away hard when hit — the star of any pinball table.'),
       make: (x, y) => ({ x, y }),
-      props: [color(), size(12, 60), kick(1400), score] },
+      props: [color(), size(12, 60), tall, kick(1400), score] },
     { type: 'slingshot', cat: CAT.score, name: P2('スリング', 'Sling'), full: P2('スリングショット', 'Slingshot'),
       desc: P2('三角形のはじき台。白いゴムの面に当たるとボールをはじきます。3つの角をドラッグして変形。',
         'A triangular kicker. The white rubber side kicks the ball. Drag the three corners to reshape it.'),
       make: (x, y, right) => right
         ? { x1: x + 25, y1: y - 55, x2: x - 30, y2: y + 55, x3: x + 25, y3: y + 35 }
         : { x1: x - 25, y1: y - 55, x2: x + 30, y2: y + 55, x3: x - 25, y3: y + 35 },
-      props: [color(), kick(1200), score] },
+      props: [color(), tall, kick(1200), score] },
     { type: 'target', cat: CAT.score, name: P2('ターゲット', 'Target'),
       desc: P2('当てると光る的。同じグループを全部光らせるとボーナス！', 'Lights up when hit. Light every target in the same group for a bonus!'),
       make: (x, y) => ({ x1: x, y1: y - 16, x2: x, y2: y + 16 }),
@@ -196,6 +199,7 @@
   let ghost = null;                 // パレットからドラッグ中のパーツ
   let bgEdit = false;               // 背景画像の調整モード中
   const view = { s: 1, ox: 0, oy: 0, auto: true };
+  const look = { on: false, view: null, failed: false, last: 0, raf: 0, fields: [] };   // 外観の確認モード
   const opt = { snap: true, grid: true };
   const hist = { stack: [], idx: -1 };
   let clipboard = null, pasteN = 0;
@@ -206,6 +210,7 @@
   let device = storeGet(DEVICE_KEY) || 'phone';
 
   const $ = (s) => document.querySelector(s);
+  const stage3d = $('#stage3d'), lookPanel = $('#lookPanel');
   const stage = $('#stage'), sctx = stage.getContext('2d'), stageWrap = $('#stageWrap');
   const inspector = $('#inspector'), statusEl = $('#status'), titleInput = $('#titleInput');
   const measure = document.createElement('canvas').getContext('2d');
@@ -349,12 +354,24 @@
   const HIT_ORDER = E.LAYERS.slice().reverse();
   // 指定した位置にあるパーツ（上に描かれているものから順）
   function candidatesAt(x, y, tolPx) {
-    const tol = (tolPx || 6) / view.s, out = [];
+    const tol = (tolPx || 6) / viewScale(), out = [];
     for (const type of HIT_ORDER) {
       for (let i = project.objects.length - 1; i >= 0; i--) {
         const o = project.objects[i];
         if (o.type === type && hits(o, x, y, tol)) out.push(o);
       }
+    }
+    return out;
+  }
+
+  // 画面の位置 p にあるパーツ。立体表示では、部品の上の方をつかんでも選べるように高さを変えて探す
+  const FLAT = { text: 1, deco: 1, rollover: 1, hole: 1 };
+  function pickAt(p, tolPx) {
+    if (!in3D()) { const w = toWorld(p.x, p.y); return candidatesAt(w.x, w.y, tolPx); }
+    const out = [];
+    for (const z of [26, 13, 0]) {
+      const w = look.view.unproject(p.x, p.y, z * project.table.relief);
+      for (const o of candidatesAt(w.x, w.y, tolPx)) if (out.indexOf(o) < 0 && (!z || !FLAT[o.type])) out.push(o);
     }
     return out;
   }
@@ -374,11 +391,11 @@
         return [P('tip', o.x + Math.cos(g.rest) * o.length, o.y + Math.sin(g.rest) * o.length)];
       }
       case 'hole': {
-        const a = o.angle * DEG, L = o.r + 26, d = Math.max(o.r, 16 / view.s) * Math.SQRT1_2;
+        const a = o.angle * DEG, L = o.r + 26, d = Math.max(o.r, 16 / viewScale()) * Math.SQRT1_2;
         return [P('r', o.x + d, o.y - d, 'square'), P('dir', o.x + Math.cos(a) * L, o.y + Math.sin(a) * L, 'ring')];
       }
       case 'bumper': case 'post': case 'rollover': case 'deco': {
-        const d = Math.max(o.r, 16 / view.s) * Math.SQRT1_2;
+        const d = Math.max(o.r, 16 / viewScale()) * Math.SQRT1_2;
         return [P('r', o.x + d, o.y - d, 'square')];
       }
       default:
@@ -492,8 +509,15 @@
     requestAnimationFrame(render);
   }
 
-  function toScreen(x, y) { return { x: x * view.s + view.ox, y: y * view.s + view.oy }; }
-  function toWorld(sx, sy) { return { x: (sx - view.ox) / view.s, y: (sy - view.oy) / view.s }; }
+  // 画面の位置 ⇔ テーブルの位置。立体表示中はカメラを通して変換するので、選択や移動の処理は共通のまま使える
+  function in3D() { return look.on && project.table.view === '3d' && !!look.view && !!look.view.vp; }
+  function toScreen(x, y) { return in3D() ? look.view.project(x, y, 0) : { x: x * view.s + view.ox, y: y * view.s + view.oy }; }
+  function toWorld(sx, sy) { return in3D() ? look.view.unproject(sx, sy, 0) : { x: (sx - view.ox) / view.s, y: (sy - view.oy) / view.s }; }
+  function viewScale() {
+    if (!in3D()) return view.s;
+    const T = project.table, a = toScreen(T.width / 2 - 50, T.height / 2), b = toScreen(T.width / 2 + 50, T.height / 2);
+    return Math.hypot(b.x - a.x, b.y - a.y) / 100;
+  }
   function stagePos(e) { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 
   function isLight(c) {
@@ -510,6 +534,8 @@
     const ctx = sctx, T = project.table, k = view.s * dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, pw, ph);
+    if (look.on && T.view === '3d' && openLook3D()) { render3D(ctx, cw, ch, dpr); return; }
+    stage3d.hidden = true;
 
     ctx.setTransform(k, 0, 0, k, view.ox * dpr, view.oy * dpr);
     ctx.save();
@@ -518,7 +544,7 @@
     ctx.fillStyle = T.bg1;
     ctx.fillRect(0, 0, T.width, T.height);
     ctx.restore();
-    E.drawScene(ctx, project, { editor: true, px: k, onImage: requestRender });
+    E.drawScene(ctx, project, { editor: !look.on, px: k, time: look.on ? performance.now() / 1000 : 0, onImage: requestRender });
     let bgRect = null;
     if (bgEdit) {
       // 調整中は、切り取られて見えない部分も薄く表示する
@@ -531,7 +557,7 @@
         ctx.restore();
       }
     }
-    if (opt.grid && !bgEdit) drawGrid(ctx, T);
+    if (opt.grid && !bgEdit && !look.on) drawGrid(ctx, T);
     if (ghost) {
       ctx.save();
       ctx.globalAlpha = 0.8;
@@ -550,12 +576,7 @@
       ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
       ctx.restore();
     }
-    if (hoverId && !sel.has(hoverId) && !drag && !bgEdit) {
-      const o = findObj(hoverId);
-      if (o) outline(ctx, o, 'rgba(54,224,255,0.5)', [3, 3]);
-    }
-    for (const o of selected()) outline(ctx, o, ACCENT, [6, 4]);
-    if (sel.size === 1) drawHandles(ctx, selected()[0]);
+    drawSelection(ctx);
     if (drag && drag.mode === 'box') {
       const a = toScreen(drag.start.x, drag.start.y), b = toScreen(drag.cur.x, drag.cur.y);
       ctx.fillStyle = 'rgba(54,224,255,0.08)';
@@ -566,6 +587,104 @@
       ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
       ctx.setLineDash([]);
     }
+  }
+
+  function drawSelection(ctx) {
+    if (hoverId && !sel.has(hoverId) && !drag && !bgEdit) {
+      const o = findObj(hoverId);
+      if (o) outline(ctx, o, 'rgba(54,224,255,0.5)', [3, 3]);
+    }
+    for (const o of selected()) outline(ctx, o, ACCENT, [6, 4]);
+    if (sel.size === 1) drawHandles(ctx, selected()[0]);
+  }
+
+  // ================================================================
+  //  外観の確認（書き出したゲームと同じ描き方で見る）
+  // ================================================================
+  function openLook3D() {
+    if (look.view) return true;
+    if (look.failed) return false;
+    try { look.view = new E.View3D(stage3d, { onReady: requestRender }); } catch (e) { look.failed = true; buildLookPanel(); }
+    return !!look.view;
+  }
+
+  function render3D(ctx, cw, ch, dpr) {
+    const v = look.view, now = performance.now(), dt = Math.min(0.05, (now - look.last) / 1000);
+    look.last = now;
+    stage3d.hidden = false;
+    if (v.w !== cw || v.h !== ch || v.dpr !== dpr) v.setSize(cw, ch, dpr);
+    const wide = cw >= 760;                         // 設定パネルと下のボタンに台が隠れないように空ける
+    v.inset.l = wide && !lookPanel.hidden ? lookPanel.offsetWidth + 20 : 0;
+    v.inset.b = 52;
+    v.draft = !!((drag && drag.mode !== 'orbit' && drag.mode !== 'slide' && drag.mode !== 'pinch3') || ghost);
+    v.setProject(ghost ? Object.assign({}, project, { objects: project.objects.concat(ghost) }) : project);
+    v.render({ time: now / 1000, dt });
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawSelection(ctx);
+  }
+
+  // 外観モードの間は、点滅するランプなども動いて見えるように描き続ける
+  function lookLoop() {
+    if (!look.on) return;
+    look.raf = requestAnimationFrame(lookLoop);
+    if (!document.hidden && !anyModal()) render();
+  }
+
+  // 幅の狭い画面では台が隠れないよう、パネルを出さずに下の設定欄へまとめる
+  const narrow = window.matchMedia('(max-width: 820px)');
+  narrow.addEventListener('change', () => { buildLookPanel(); if (!sel.size) buildInspector(); });
+
+  function setLook(on) {
+    if (look.on === on) return;
+    if (on && bgEdit) setBgEdit(false);
+    look.on = on;
+    drag = null; hoverId = null; hoverHandle = null;
+    cancelAnimationFrame(look.raf);
+    if (on) { look.last = performance.now(); lookLoop(); } else stage3d.hidden = true;
+    stageWrap.classList.toggle('looking', on);
+    $('#modeEdit').classList.toggle('on', !on);
+    $('#modeLook').classList.toggle('on', on);
+    buildLookPanel();
+    setStatus(defaultStatus());
+    stage.style.cursor = '';
+    requestRender();
+  }
+
+  function resetCamera() { if (look.view) Object.assign(look.view.cam, { yaw: 0, tilt: 0, zoom: 1, px: 0, py: 0 }); requestRender(); }
+  function zoomCamera(sx, sy, f) {
+    const c = look.view.cam, z = clamp(c.zoom * f, 0.5, 8), X = sx / look.view.w * 2 - 1, Y = 1 - sy / look.view.h * 2;
+    c.px = X - (X - c.px) * z / c.zoom; c.py = Y - (Y - c.py) * z / c.zoom; c.zoom = z;
+    requestRender();
+  }
+
+  // 見た目の設定（テーブル設定と、外観モードの小さなパネルの両方に出す）
+  function lookFields(T, changed) {
+    const out = [field({ kind: 'seg', key: 'view', label: P2('ゲームの見た目', 'Game look'), options: [['3d', P2('立体（3D）', '3D')], ['2d', P2('平面（2D）', 'Flat (2D)')]],
+      help: P2('書き出したゲームもこの見た目になります。ボールの動きは同じです', 'The exported game looks like this too. The ball moves the same either way') }, T, () => setTimeout(changed))];
+    if (T.view !== '3d') return out;
+    if (!E.canUse3D()) out.push(h('p', { class: 'note', text: L('このブラウザでは立体表示が使えないため、ここでは平面で表示しています。', 'This browser cannot show 3D, so the flat look is shown here.') }));
+    out.push(field(range('camTilt', P2('カメラの傾き', 'Camera tilt'), 0, 60, 1, P2('大きいほど手前から低く見た感じに。0 は真上から', 'Higher = lower, more dramatic angle. 0 = straight down')), T),
+      field(range('relief', P2('部品の高さ', 'Part height'), 0.4, 2, 0.1), T),
+      field({ kind: 'check', key: 'camFollow', label: P2('ボールに合わせて視点を少し動かす', 'Camera gently follows the ball') }, T));
+    return out;
+  }
+
+  function buildLookPanel() {
+    lookPanel.hidden = !look.on || narrow.matches;
+    lookPanel.innerHTML = '';
+    look.fields = [];
+    if (lookPanel.hidden) return;
+    const keep = inspFields;                      // このパネルの項目は、右パネルとは別に管理する
+    inspFields = look.fields;
+    const T = project.table;
+    lookPanel.append(h('div', { class: 'look-head' }, h('b', { text: L('外観の確認', 'Look preview') }),
+      h('button', { type: 'button', class: 'x', text: '×', title: L('編集に戻る（V）', 'Back to editing (V)'), onclick: () => setLook(false) })),
+      ...lookFields(T, () => { buildLookPanel(); setStatus(defaultStatus()); }));
+    if (T.view === '3d') {
+      lookPanel.append(h('p', { class: 'note', text: L('何もない所をドラッグ：視点を回す（確認用。作品には影響しません）', 'Drag on empty space to look around (preview only)') }),
+        h('button', { class: 'btn', type: 'button', style: 'width:100%', text: L('視点を戻す', 'Reset view'), onclick: resetCamera }));
+    }
+    inspFields = keep;
   }
 
   function drawGrid(ctx, T) {
@@ -595,7 +714,18 @@
   }
 
   function outline(ctx, o, color, dash) {
-    const b = bounds(o), p0 = toScreen(b.x0, b.y0), p1 = toScreen(b.x1, b.y1);
+    const b = bounds(o);
+    if (in3D()) {
+      const c = [[b.x0 - 4, b.y0 - 4], [b.x1 + 4, b.y0 - 4], [b.x1 + 4, b.y1 + 4], [b.x0 - 4, b.y1 + 4]].map((q) => toScreen(q[0], q[1]));
+      ctx.save();
+      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash(dash);
+      ctx.beginPath();
+      c.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+      ctx.closePath(); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    const p0 = toScreen(b.x0, b.y0), p1 = toScreen(b.x1, b.y1);
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
@@ -679,6 +809,7 @@
     view.ox = (cw - T.width * view.s) / 2;
     view.oy = (ch - 40 - T.height * view.s) / 2;
     view.auto = true;
+    if (in3D()) resetCamera();
     requestRender();
   }
 
@@ -707,8 +838,7 @@
     stage.addEventListener('pointerleave', () => { if (!drag) { hoverId = null; hoverHandle = null; requestRender(); setStatus(defaultStatus()); } });
     stage.addEventListener('contextmenu', (e) => e.preventDefault());
     stage.addEventListener('dblclick', (e) => {
-      const p = stagePos(e), w = toWorld(p.x, p.y);
-      if (!candidatesAt(w.x, w.y).length) fitView();
+      if (!pickAt(stagePos(e)).length) fitView();
     });
     stage.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -722,7 +852,7 @@
         nudgeTimer = setTimeout(commit, 400);
         return;
       }
-      zoomAt(p.x, p.y, view.s * f);
+      if (in3D()) zoomCamera(p.x, p.y, f); else zoomAt(p.x, p.y, view.s * f);
     }, { passive: false });
   }
 
@@ -737,6 +867,7 @@
       clearTimeout(drag && drag.lp);
       const [a, b] = [...pointers.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (in3D()) { drag = { mode: 'pinch3', d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid }; return; }
       drag = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: view.s, w0: toWorld(mid.x, mid.y), bg: bgEdit, z0: project.table.bgZoom };
       return;
     }
@@ -744,6 +875,10 @@
     const w = toWorld(p.x, p.y);
     const touch = e.pointerType === 'touch';
 
+    if (in3D() && (e.button === 1 || spaceDown || e.button === 2)) {
+      startCamera(e, p, e.button === 2 ? 'orbit' : 'slide', e.button === 2);
+      return;
+    }
     if (e.button === 1 || spaceDown || e.button === 2) {
       drag = { mode: 'pan', sx: p.x, sy: p.y, ox: view.ox, oy: view.oy, moved: false, menu: e.button === 2, cx: e.clientX, cy: e.clientY, w };
       stage.style.cursor = 'grabbing';
@@ -761,7 +896,7 @@
       requestRender();
       return;
     }
-    const cands = candidatesAt(w.x, w.y, touch ? 12 : 6);
+    const cands = pickAt(p, touch ? 12 : 6);
     if (cands.length) {
       const o = cands[0];
       if (e.ctrlKey || e.metaKey) {                 // Ctrl + クリック：選択に追加 / 解除
@@ -780,11 +915,21 @@
       refreshSelection();
       return;
     }
+    if (in3D()) {                                   // 立体表示の何もない所：視点を回す
+      if (sel.size) { sel.clear(); refreshSelection(); }
+      startCamera(e, p, 'orbit', false);
+      return;
+    }
     // 何もない所：範囲選択
     if (!e.shiftKey) sel.clear();
     drag = { mode: 'box', start: w, cur: w, base: new Set(sel), sp: p };
     if (touch) drag.lp = setTimeout(() => { if (drag && drag.mode === 'box' && Math.hypot(drag.cur.x - drag.start.x, drag.cur.y - drag.start.y) * view.s < 6) { drag = null; showStageMenu(e.clientX, e.clientY, w); } }, 550);
     refreshSelection();
+  }
+
+  function startCamera(e, p, mode, menu) {
+    drag = { mode, sx: p.x, sy: p.y, cam: Object.assign({}, look.view.cam), moved: false, menu, cx: e.clientX, cy: e.clientY };
+    stage.style.cursor = 'grabbing';
   }
 
   function onMove(e) {
@@ -793,6 +938,26 @@
     const w = toWorld(p.x, p.y);
     if (!drag) { updateHover(p, w, e.pointerType === 'touch'); return; }
     switch (drag.mode) {
+      case 'orbit': case 'slide': {
+        const c = look.view && look.view.cam, dx = p.x - drag.sx, dy = p.y - drag.sy;
+        if (!c) return;
+        if (Math.hypot(dx, dy) > 3) drag.moved = true;
+        if (drag.mode === 'orbit') {
+          c.yaw = clamp(drag.cam.yaw - dx * 0.3, -85, 85);
+          c.tilt = clamp(drag.cam.tilt - dy * 0.25, -project.table.camTilt, 78 - project.table.camTilt);
+        } else { c.px = drag.cam.px + dx * 2 / look.view.w; c.py = drag.cam.py - dy * 2 / look.view.h; }
+        requestRender();
+        break;
+      }
+      case 'pinch3': {
+        if (pointers.size < 2 || !in3D()) return;
+        const [a, b] = [...pointers.values()], mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        look.view.cam.px += (mid.x - drag.mid.x) * 2 / look.view.w;
+        look.view.cam.py -= (mid.y - drag.mid.y) * 2 / look.view.h;
+        zoomCamera(mid.x, mid.y, d / drag.d);
+        drag.d = d; drag.mid = mid;
+        break;
+      }
       case 'pinch': {
         if (pointers.size < 2) return;
         const [a, b] = [...pointers.values()];
@@ -886,6 +1051,7 @@
     if (!drag) return;
     clearTimeout(drag.lp);
     const d = drag;
+    if (d.mode === 'pinch3') { if (pointers.size === 0) drag = null; return; }
     if (d.mode === 'pinch') {
       if (pointers.size === 0) { drag = null; if (d.bg && d.moved) commit(); }
       return;
@@ -893,9 +1059,11 @@
     drag = null;
     stage.style.cursor = bgEdit ? 'move' : '';
     if (d.mode === 'bg') { if (d.moved) commit(); return; }
-    if (d.mode === 'pan' && d.menu && !d.moved) {
+    if (d.mode === 'slide' || (d.mode === 'orbit' && (d.moved || !d.menu))) return;
+    if ((d.mode === 'pan' || d.mode === 'orbit') && d.menu && !d.moved) {
       // 右クリック → メニュー
-      const c = candidatesAt(d.w.x, d.w.y);
+      const c = pickAt({ x: d.sx, y: d.sy });
+      d.w = toWorld(d.sx, d.sy);
       if (c.length) {
         if (!sel.has(c[0].id)) sel = new Set([c[0].id]);
         refreshSelection();
@@ -931,7 +1099,7 @@
     let id = null, cursor = '';
     if (hd) { cursor = 'grab'; setStatus(tr(HANDLE_HINT[hd.k])); }
     else {
-      const c = candidatesAt(w.x, w.y);
+      const c = pickAt(p);
       if (c.length) {
         id = c[0].id;
         cursor = 'move';
@@ -955,6 +1123,12 @@
     if (bgEdit) {
       return L('<b>背景画像を調整中</b>：ドラッグで移動 ・ ホイール（2本指ピンチ）で拡大縮小 ・ 矢印キーで微調整 ・ Esc または「調整を終える」で終了',
         '<b>Adjusting the background image</b>: drag to move · wheel (or pinch) to zoom · arrow keys to fine-tune · Esc or "Done" to finish');
+    }
+    if (look.on && !sel.size) {
+      return project.table.view === '3d'
+        ? L('<b>外観の確認（立体）</b>：何もない所をドラッグで視点を回す ・ ホイールで拡大縮小 ・ パーツはこのまま選んで動かせます ・ V で編集に戻る',
+          '<b>Look preview (3D)</b>: drag on empty space to look around · wheel to zoom · you can select and move parts here too · V to go back')
+        : L('<b>外観の確認（平面）</b>：書き出したゲームと同じ見た目です ・ V で編集に戻る', '<b>Look preview (flat)</b>: this is how the exported game looks · V to go back');
     }
     if (sel.size) {
       const name = sel.size === 1 ? partName(selected()[0]) : sel.size + L('個のパーツ', ' parts');
@@ -1081,7 +1255,7 @@
     if (same) inspector.scrollTop = scroll;
   }
 
-  function refreshInspectorValues() { inspFields.forEach((f) => f.refresh()); }
+  function refreshInspectorValues() { inspFields.forEach((f) => f.refresh()); look.fields.forEach((f) => f.refresh()); }
 
   function fmtNum(v, step) {
     const d = step < 1 ? (String(step).split('.')[1] || '').length : 0;
@@ -1093,9 +1267,10 @@
     return /^#[0-9a-f]{6}$/.test(s) ? s : '#ffffff';
   }
 
+  const LOOK_KEYS = { view: 1, camTilt: 1, relief: 1, camFollow: 1 };   // 2か所に出る項目は、片方を変えたらもう片方も合わせる
   // 設定項目1つ分のUIを作る
   function field(spec, target, onLive) {
-    const live = () => { if (onLive) onLive(); requestRender(); };
+    const live = () => { if (onLive) onLive(); requestRender(); if (LOOK_KEYS[spec.key]) refreshInspectorValues(); };
     const done = () => commit();
     let el, refresh = () => {};
     const label = h('label', null, tr(spec.label), spec.help ? h('span', { class: 'help', text: tr(spec.help) }) : null);
@@ -1233,6 +1408,14 @@
       themes.append(b);
     }
     root.append(sec(L('テーマ（ワンタッチで配色を変更）', 'Theme (one-tap color scheme)'), themes));
+
+    // 外観モード中は、同じ設定が画面上のパネルに出ているので省く
+    if (!look.on || narrow.matches) {
+      const s = sec(L('見た目（立体・平面）', 'Look (3D / flat)'), ...lookFields(T, () => { buildInspector(); buildLookPanel(); }),
+        look.on ? h('button', { class: 'btn', type: 'button', style: 'width:100%', text: L('視点を戻す', 'Reset view'), onclick: resetCamera })
+          : h('button', { class: 'btn', type: 'button', style: 'width:100%', text: L('外観を確認する', 'Preview the look'), onclick: () => { setLook(true); buildInspector(); } }));
+      if (look.on) root.insertBefore(s, root.children[1]); else root.append(s);
+    }
 
     root.append(sec(L('色と背景', 'Colors & background'),
       field({ kind: 'color', key: 'bg1', label: P2('背景（上）', 'Background (top)'), swatches: BG_SWATCHES }, T),
@@ -1393,6 +1576,7 @@
   function setBgEdit(on) {
     on = !!(on && project.table.bgImage);
     if (bgEdit === on) return;
+    if (on) setLook(false);
     bgEdit = on;
     if (on && sel.size) sel.clear();
     buildInspector();
@@ -1712,6 +1896,7 @@
         'Pick a template. It replaces the current table (use "Save" first if you want to keep it).');
     const grid = $('#tplGrid');
     grid.innerHTML = '';
+    const thumbs = [];
     for (const t of TEMPLATES) {
       const cv = h('canvas'), name = tr(t.name);
       const card = h('button', { class: 'tpl', type: 'button' }, cv, h('b', { text: name }), h('small', { text: tr(t.desc) }));
@@ -1722,17 +1907,30 @@
         toast(L('「' + name + '」を読み込みました。パーツを足したり消したりしてみよう！', 'Loaded "' + name + '". Now add and remove parts!'));
       });
       grid.append(card);
-      requestAnimationFrame(() => renderThumb(cv, t.project));
+      thumbs.push([cv, t.project]);
     }
+    requestAnimationFrame(() => {
+      let v = null;
+      try { if (E.canUse3D()) v = new E.View3D(document.createElement('canvas')); } catch (e) { v = null; }
+      for (const [cv, p] of thumbs) renderThumb(cv, p, v);
+      if (v) v.dispose();
+    });
     openModal('#tplModal');
   }
 
-  function renderThumb(canvas, proj) {
+  function renderThumb(canvas, proj, v3) {
     const p = E.normalizeProject(proj), T = p.table;
-    const w = 280, k = w / T.width;
+    const w = 400, k = w / T.width;
     canvas.width = w;
     canvas.height = Math.round(T.height * k);
     const ctx = canvas.getContext('2d');
+    if (v3 && T.view === '3d') {
+      v3.setSize(canvas.width, canvas.height, 1);
+      v3.setProject(p);
+      v3.render({ time: 0.4, dt: 0 });
+      ctx.drawImage(v3.canvas, 0, 0);
+      return;
+    }
     ctx.setTransform(k, 0, 0, k, 0, 0);
     E.drawScene(ctx, p, { px: k, time: 0 });
   }
@@ -1750,6 +1948,7 @@
   function refreshAll() {
     titleInput.value = project.title;
     buildInspector();
+    buildLookPanel();
     updateToolbar();
     setStatus(defaultStatus());
     requestRender();
@@ -1770,13 +1969,15 @@
     toast(L('作品を保存しました（.pinball.json）', 'Saved your table (.pinball.json)'));
   }
 
+  const MAX_FILE = 40 * 1024 * 1024;
   function openFile(file) {
+    if (file.size > MAX_FILE) { toast(L('ファイルが大きすぎます（40MBまで）', 'This file is too large (40MB max)'), 'error'); return; }
     const rd = new FileReader();
     rd.onload = () => {
       try {
         const text = String(rd.result);
         const data = /^\s*</.test(text) ? E.extractProjectFromHTML(text) : JSON.parse(text);
-        if (!data || !Array.isArray(data.objects)) throw new Error('not a pinball project');
+        if (!data || typeof data !== 'object' || !Array.isArray(data.objects)) throw new Error('not a pinball project');
         if (isDirty() && !confirm(L('今のテーブルを閉じて「' + file.name + '」を開きます。よろしいですか？', 'Close the current table and open "' + file.name + '"?'))) return;
         loadProject(data);
         closeModal('#tplModal');
@@ -1799,7 +2000,8 @@
     setDevice(device);
   }
   // テーブルの言語が「自動」のときは、エディタの表示言語でテストプレイする
-  function startPlay() { playFrame.srcdoc = E.buildStandaloneHTML(project, ENGINE_SRC, { autostart: true, lang }); }
+  // iframe は sandbox 付き（エディタとは別の場所として動く）なので、ゲームからエディタの中身や保存データには触れない
+  function startPlay() { playFrame.srcdoc = E.buildStandaloneHTML(project, ENGINE_SRC, { autostart: true, lang, testPlay: true }); }
   function closePlay() {
     closeModal('#playModal');
     playFrame.srcdoc = '';
@@ -1827,15 +2029,12 @@
   document.querySelector('.play-bar').addEventListener('click', () => setTimeout(focusGame));
   function forwardKey(e) {
     if (!$('#playModal').classList.contains('show') || e.key === 'Escape') return false;
-    try {
-      const w = playFrame.contentWindow;
-      w.dispatchEvent(new w.KeyboardEvent(e.type, { code: e.code, key: e.key, repeat: e.repeat, bubbles: true, cancelable: true }));
-    } catch (err) { /* ゲームが読み込み中など */ }
+    if (playFrame.contentWindow) playFrame.contentWindow.postMessage({ type: 'pinball-key', code: e.code, repeat: e.repeat, down: e.type === 'keydown' }, '*');
     e.preventDefault();
     focusGame();
     return true;
   }
-  window.addEventListener('message', (e) => { if (e.data && e.data.type === 'pinball-exit') closePlay(); });
+  window.addEventListener('message', (e) => { if (e.source === playFrame.contentWindow && e.data && e.data.type === 'pinball-exit') closePlay(); });
 
   function openExport() {
     $('#exportName').value = safeName(project.title);
@@ -1870,8 +2069,11 @@
     $('#playRestart').addEventListener('click', startPlay);
     $('#btnLang').addEventListener('click', () => setLang(lang === 'ja' ? 'en' : 'ja'));
     document.querySelectorAll('#deviceSeg button').forEach((b) => b.addEventListener('click', () => setDevice(b.dataset.dev)));
-    $('#zoomIn').addEventListener('click', () => zoomAt(stageWrap.clientWidth / 2, stageWrap.clientHeight / 2, view.s * 1.25));
-    $('#zoomOut').addEventListener('click', () => zoomAt(stageWrap.clientWidth / 2, stageWrap.clientHeight / 2, view.s / 1.25));
+    const zoomBy = (f) => { const x = stageWrap.clientWidth / 2, y = stageWrap.clientHeight / 2; if (in3D()) zoomCamera(x, y, f); else zoomAt(x, y, view.s * f); };
+    $('#zoomIn').addEventListener('click', () => zoomBy(1.25));
+    $('#zoomOut').addEventListener('click', () => zoomBy(1 / 1.25));
+    $('#modeEdit').addEventListener('click', () => { setLook(false); if (!sel.size) buildInspector(); });
+    $('#modeLook').addEventListener('click', () => { setLook(true); if (!sel.size) buildInspector(); });
     $('#zoomFit').addEventListener('click', fitView);
     $('#optSnap').addEventListener('change', (e) => { opt.snap = e.target.checked; });
     $('#optGrid').addEventListener('change', (e) => { opt.grid = e.target.checked; requestRender(); });
@@ -1930,6 +2132,7 @@
         case 'ArrowUp': e.preventDefault(); nudge(0, -step); break;
         case 'ArrowDown': e.preventDefault(); nudge(0, step); break;
         case 'm': case 'M': mirrorCopySel(); break;
+        case 'v': case 'V': setLook(!look.on); if (!sel.size) buildInspector(); break;
         case '?': openModal('#helpModal'); break;
         case ' ':
           e.preventDefault();
@@ -1952,6 +2155,7 @@
     applyStaticText();
     buildPalette();
     buildInspector();
+    buildLookPanel();
     setStatus(defaultStatus());
     if ($('#tplModal').classList.contains('show')) openTemplates(tplFirst);
   }

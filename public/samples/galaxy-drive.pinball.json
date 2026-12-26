@@ -33,7 +33,11 @@
     "keysNudgeL": "KeyX",
     "keysNudgeR": "Period",
     "keysNudgeUp": "ArrowUp",
-    "lang": "auto"
+    "lang": "auto",
+    "view": "3d",
+    "camTilt": 36,
+    "camFollow": true,
+    "relief": 1
   },
   "objects": [
     {
@@ -45,7 +49,8 @@
       "y2": 190,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o2",
@@ -58,7 +63,8 @@
       "y2": 14,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o3",
@@ -71,7 +77,8 @@
       "y2": 190,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o4",
@@ -82,7 +89,8 @@
       "y2": 1000,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o5",
@@ -93,7 +101,8 @@
       "y2": 300,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o6",
@@ -121,7 +130,8 @@
       "y2": 836,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o9",
@@ -132,7 +142,8 @@
       "y2": 890,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o10",
@@ -141,7 +152,8 @@
       "y": 694,
       "r": 6,
       "color": "#d6dcff",
-      "bounce": 0.6
+      "bounce": 0.6,
+      "tall": 1
     },
     {
       "id": "o11",
@@ -152,7 +164,8 @@
       "y2": 836,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o12",
@@ -163,7 +176,8 @@
       "y2": 890,
       "thick": 5,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o13",
@@ -172,7 +186,8 @@
       "y": 694,
       "r": 6,
       "color": "#d6dcff",
-      "bounce": 0.6
+      "bounce": 0.6,
+      "tall": 1
     },
     {
       "id": "o14",
@@ -211,7 +226,8 @@
       "y3": 780,
       "color": "#36e0ff",
       "score": 10,
-      "power": 560
+      "power": 560,
+      "tall": 1
     },
     {
       "id": "o17",
@@ -224,7 +240,8 @@
       "y3": 780,
       "color": "#36e0ff",
       "score": 10,
-      "power": 560
+      "power": 560,
+      "tall": 1
     },
     {
       "id": "o18",
@@ -235,7 +252,8 @@
       "y2": 118,
       "thick": 4,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o19",
@@ -246,7 +264,8 @@
       "y2": 118,
       "thick": 4,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o20",
@@ -257,7 +276,8 @@
       "y2": 118,
       "thick": 4,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o21",
@@ -268,7 +288,8 @@
       "y2": 118,
       "thick": 4,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o22",
@@ -308,7 +329,8 @@
       "r": 28,
       "color": "#ff3d81",
       "score": 100,
-      "power": 620
+      "power": 620,
+      "tall": 1
     },
     {
       "id": "o26",
@@ -318,7 +340,8 @@
       "r": 28,
       "color": "#ff3d81",
       "score": 100,
-      "power": 620
+      "power": 620,
+      "tall": 1
     },
     {
       "id": "o27",
@@ -328,7 +351,8 @@
       "r": 28,
       "color": "#ffd23f",
       "score": 100,
-      "power": 620
+      "power": 620,
+      "tall": 1
     },
     {
       "id": "o28",
@@ -351,7 +375,8 @@
       "y2": 418,
       "thick": 4,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o30",
@@ -395,7 +420,8 @@
       "y2": 388,
       "thick": 4,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o34",
@@ -439,7 +465,8 @@
       "y2": 566,
       "thick": 4,
       "color": "",
-      "bounce": 0.45
+      "bounce": 0.45,
+      "tall": 1
     },
     {
       "id": "o38",

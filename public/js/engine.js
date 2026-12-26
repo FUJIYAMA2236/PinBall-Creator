@@ -59,16 +59,18 @@ function createPinballEngine() {
     keysLeft: 'KeyZ ArrowLeft ShiftLeft', keysRight: 'Slash ArrowRight ShiftRight', keysLaunch: 'Space Enter ArrowDown',
     keysNudgeL: 'KeyX', keysNudgeR: 'Period', keysNudgeUp: 'ArrowUp',
     lang: 'auto',                                          // ゲーム画面の言語: auto / ja / en
+    // 見た目：'3d' 立体 / '2d' 平面。この項目がない以前の作品は、作ったときの見た目（平面）のまま開く
+    view: '2d', camTilt: 36, camFollow: true, relief: 1,   // カメラの傾き（度）・ボールをゆるく追う・部品の高さ（倍率）
   };
 
   const OBJECT_DEFAULTS = {
-    wall:       { x1: 0, y1: 0, x2: 120, y2: 0, thick: 5, color: '', bounce: 0.45 },
-    curve:      { x1: 0, y1: 0, cx: 60, cy: -60, x2: 120, y2: 0, thick: 5, color: '', bounce: 0.45 },
-    bumper:     { x: 0, y: 0, r: 28, color: '#ff3d81', score: 100, power: 620 },
-    slingshot:  { x1: 0, y1: 0, x2: 55, y2: 110, x3: 0, y3: 90, color: '#36e0ff', score: 10, power: 560 },
+    wall:       { x1: 0, y1: 0, x2: 120, y2: 0, thick: 5, color: '', bounce: 0.45, tall: 1 },  // tall：立体表示での高さ（倍率）
+    curve:      { x1: 0, y1: 0, cx: 60, cy: -60, x2: 120, y2: 0, thick: 5, color: '', bounce: 0.45, tall: 1 },
+    bumper:     { x: 0, y: 0, r: 28, color: '#ff3d81', score: 100, power: 620, tall: 1 },
+    slingshot:  { x1: 0, y1: 0, x2: 55, y2: 110, x3: 0, y3: 90, color: '#36e0ff', score: 10, power: 560, tall: 1 },
     // side は形（どちら向きか）、button は動かすボタン（'auto' なら side と同じ）
     flipper:    { x: 0, y: 0, side: 'left', button: 'auto', length: 88, angle: 28, sweep: 58, power: 1, color: '#ffffff' },
-    post:       { x: 0, y: 0, r: 7, color: '#d6dcff', bounce: 0.6 },
+    post:       { x: 0, y: 0, r: 7, color: '#d6dcff', bounce: 0.6, tall: 1 },
     target:     { x1: 0, y1: 0, x2: 0, y2: 32, color: '#ffd23f', score: 200, group: 'A' },
     droptarget: { x1: 0, y1: 0, x2: 0, y2: 32, color: '#ff8a3d', score: 500, group: 'A' },
     rollover:   { x: 0, y: 0, r: 14, color: '#7dff6a', score: 100, group: 'A' },
@@ -85,14 +87,53 @@ function createPinballEngine() {
   // ゲーム中に変化しない（キャッシュして描く）パーツ
   const STATIC_TYPES = { text: 1, wall: 1, curve: 1, post: 1 };
 
-  function coerce(src, def) {
+  // ---------------------------------------------------------------- 読み込んだデータの検査
+  // 作品ファイルは他人から受け取ることもあるので、中身を信用せずに 1 項目ずつ確かめる。
+  //   ・知らない項目は捨てる ・数値は範囲に収める ・色や選択肢は決まった形だけ通す
+  const LIMITS = {
+    table: {
+      width: [200, 2000], height: [200, 4000], mirrorX: [-2000, 4000], balls: [1, 99], gravity: [0.1, 5], ballSave: [0, 120], ballSize: [6, 24],
+      bgAlpha: [0, 1], bgZoom: [0.05, 20], bgX: [-10000, 10000], bgY: [-10000, 10000], tiltWarnings: [0, 99], camTilt: [0, 60], relief: [0.4, 2],
+    },
+    object: {
+      r: [1, 500], thick: [0.5, 100], length: [10, 1000], sweep: [-180, 180], angle: [-3600, 3600], bounce: [0, 1.5], power: [0, 10000],
+      score: [-1e7, 1e7], hold: [0, 60], size: [4, 1000], alpha: [0, 1], tall: [0.3, 3],
+    },
+  };
+  const COORD_LIMIT = [-10000, 10000];
+  const CHOICES = {
+    pattern: ['none', 'stars', 'grid', 'dots', 'stripes'], bgFit: ['cover', 'contain', 'stretch'], bgArea: ['frame', 'table'], lang: ['auto', 'ja', 'en'], view: ['2d', '3d'],
+    side: ['left', 'right'], button: ['auto', 'left', 'right'], shape: ['star', 'circle', 'arrow', 'diamond', 'heart'], group: ['A', 'B', 'C', 'D'],
+  };
+  const COLOR_KEYS = { bg1: 1, bg2: 1, wallColor: 1, ballColor: 1, bgBase: 1, color: 1 };
+  const MAX_OBJECTS = 2000, MAX_TEXT = 400, MAX_TITLE = 80, MAX_IMAGE = 24e6;
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  // 背景画像として使ってよい文字列か（外部のURLやSVGは不可）
+  function isImageData(s) {
+    return typeof s === 'string' && s.length <= MAX_IMAGE && /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp);base64,[A-Za-z0-9+/]+=*$/.test(s);
+  }
+
+  function cleanText(k, v, dv) {
+    if (has(COLOR_KEYS, k)) return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) || (v === '' && dv === '') ? v : dv;
+    if (has(CHOICES, k)) return CHOICES[k].indexOf(v) >= 0 ? v : dv;
+    if (k === 'bgImage') return isImageData(v) ? v : '';
+    if (k.slice(0, 4) === 'keys') return v.split(/\s+/).filter((c) => /^[A-Za-z0-9]{1,20}$/.test(c)).slice(0, 8).join(' ');
+    return v.slice(0, MAX_TEXT);
+  }
+
+  function coerce(src, def, limits) {
     const out = {};
     for (const k in def) {
       const dv = def[k];
-      let v = src ? src[k] : undefined;
-      if (typeof dv === 'number') { v = Number(v); if (!isFinite(v)) v = dv; }
-      else if (typeof dv === 'boolean') v = v === undefined ? dv : !!v;
-      else v = v === undefined || v === null ? dv : String(v);
+      let v = src && has(src, k) ? src[k] : undefined;
+      if (v !== null && typeof v === 'object') v = undefined;
+      if (typeof dv === 'number') {
+        v = v === undefined || v === null || v === '' ? NaN : Number(v);
+        const r = limits[k] || COORD_LIMIT;
+        v = isFinite(v) ? clamp(v, r[0], r[1]) : dv;
+      } else if (typeof dv === 'boolean') v = v === undefined ? dv : !!v;
+      else v = v === undefined || v === null ? dv : cleanText(k, String(v), dv);
       out[k] = v;
     }
     return out;
@@ -100,18 +141,19 @@ function createPinballEngine() {
 
   function normalizeProject(src) {
     const p = src && typeof src === 'object' ? src : {};
-    const table = coerce(p.table, TABLE_DEFAULTS);
+    const table = coerce(p.table && typeof p.table === 'object' ? p.table : null, TABLE_DEFAULTS, LIMITS.table);
     const used = new Set();
     const objects = [];
     for (const o of Array.isArray(p.objects) ? p.objects : []) {
-      if (!o || !OBJECT_DEFAULTS[o.type]) continue;
-      const n = coerce(o, OBJECT_DEFAULTS[o.type]);
-      let id = o.id ? String(o.id) : '';
+      if (!o || typeof o !== 'object' || typeof o.type !== 'string' || !has(OBJECT_DEFAULTS, o.type)) continue;
+      if (objects.length >= MAX_OBJECTS) break;
+      const n = coerce(o, OBJECT_DEFAULTS[o.type], LIMITS.object);
+      let id = typeof o.id === 'string' && /^[A-Za-z][\w-]{0,31}$/.test(o.id) ? o.id : '';
       while (!id || used.has(id)) id = newId();
       used.add(id);
       objects.push(Object.assign({ id, type: o.type }, n));
     }
-    return { format: 'pinball-maker', version: VERSION, title: String(p.title || 'MY PINBALL'), table, objects };
+    return { format: 'pinball-maker', version: VERSION, title: String(p.title || 'MY PINBALL').slice(0, MAX_TITLE), table, objects };
   }
 
   function newId() { return 'o' + Math.random().toString(36).slice(2, 9); }
@@ -172,6 +214,8 @@ function createPinballEngine() {
   //  色ユーティリティ
   // ================================================================
   function parseColor(c) {
+    const m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(c);          // mix() の結果も受け取れるように
+    if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
     let h = String(c || '').replace('#', '');
     if (h.length === 3) h = h.split('').map((x) => x + x).join('');
     const n = parseInt(h, 16);
@@ -193,7 +237,7 @@ function createPinballEngine() {
   // 背景画像（data URL のみ。外部URLは読み込まない）。読み込み完了時に onload を呼ぶ
   const imageCache = new Map();
   function getImage(src, onload) {
-    if (!src || typeof Image === 'undefined' || !/^data:image\//.test(src)) return null;
+    if (!src || typeof Image === 'undefined' || !isImageData(src)) return null;
     let img = imageCache.get(src);
     if (!img) {
       if (imageCache.size > 4) imageCache.clear();
@@ -784,6 +828,1015 @@ function createPinballEngine() {
   }
 
   // ================================================================
+  //  立体表示（WebGL2。外部ライブラリは使わない）
+  // ----------------------------------------------------------------
+  //  物理演算と当たり判定は平面のまま、見た目だけを立体にする。
+  //  座標はテーブルの (x, y) に、盤面からの高さ z（見ている側が +）を足したもの。
+  //  WebGL2 が使えない環境では、これまでの平面表示に切り替わる。
+  // ================================================================
+  const HEIGHT = { wall: 25, bumper: 34, post: 26, sling: 23, target: 27, flipper: 21, gate: 25 }; // 部品の高さ
+  const RAIL = 12;             // 台のふちの幅
+  const CAB = 30;              // 台の厚み（盤面より下）
+  const FOV = 26 * DEG;        // 画角（狭めにして、奥の部品が小さくなりすぎないように）
+  const SUN = unit([-0.42, -0.30, 1]);
+  const MAX_LAMPS = 8;
+  const VSIZE = 13;            // 1頂点の数値の数：位置3 法線3 色3 発光 ツヤ 点滅 しなり
+
+  function unit(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+  function linear(c) { return parseColor(c).map((x) => Math.pow(x / 255, 2.2)); }
+  // 材質：色・自分で光る強さ・ツヤ・当たったときに光る度合い
+  function mat(c, glow, gloss, mask) { return { c: linear(c), glow: glow || 0, gloss: gloss === undefined ? 0.4 : gloss, mask: mask || 0 }; }
+
+  // ---------------------------------------------------------- 行列（列優先の Float32Array）
+  function mul4(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+    }
+    return o;
+  }
+  // 拡大 → z軸まわりに回転 → 移動
+  function place(x, y, z, ang, sx, sy, sz) {
+    const c = Math.cos(ang || 0), s = Math.sin(ang || 0);
+    if (sx === undefined) sx = sy = sz = 1;
+    return new Float32Array([c * sx, s * sx, 0, 0, -s * sy, c * sy, 0, 0, 0, 0, sz, 0, x, y, z, 1]);
+  }
+  function rotX(a) { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); }
+
+  // ---------------------------------------------------------- 形づくり
+  // 断面の点 [横, 高さ, 材質] の列を、法線つきの線分の列にする。
+  // 外側の下から上へ、最後に中心へ向かう順に並べる（向きがそのまま面の表になる）
+  function profile(pts) {
+    const out = [];
+    let m = pts[0][2];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], du = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(du, dz);
+      if (b[2]) m = b[2];
+      if (l < 1e-6) continue;
+      out.push({ a, b, n: [dz / l, -du / l], m });
+    }
+    const soft = (p, q) => {      // なだらかにつながる所は法線をならして丸く見せる
+      if (!q || p.n[0] * q.n[0] + p.n[1] * q.n[1] < 0.6) return p.n;
+      const x = p.n[0] + q.n[0], y = p.n[1] + q.n[1], l = Math.hypot(x, y);
+      return [x / l, y / l];
+    };
+    out.forEach((s, i) => { s.n0 = soft(s, out[i - 1]); s.n1 = soft(s, out[i + 1]); });
+    return out;
+  }
+
+  class MeshBuilder {
+    constructor() { this.a = []; this.tf = null; }
+    get count() { return this.a.length / VSIZE; }
+
+    vert(p, n, m, t) {
+      const f = this.tf;
+      if (f) {
+        p = [f[0] * p[0] + f[4] * p[1] + f[8] * p[2] + f[12], f[1] * p[0] + f[5] * p[1] + f[9] * p[2] + f[13], f[2] * p[0] + f[6] * p[1] + f[10] * p[2] + f[14]];
+        n = [f[0] * n[0] + f[4] * n[1] + f[8] * n[2], f[1] * n[0] + f[5] * n[1] + f[9] * n[2], f[2] * n[0] + f[6] * n[1] + f[10] * n[2]];
+      }
+      this.a.push(p[0], p[1], p[2], n[0], n[1], n[2], m.c[0], m.c[1], m.c[2], m.glow, m.gloss, m.mask, t || 0);
+    }
+    // 三角形。法線の向きから表裏を決めるので、頂点の並び順は気にしなくてよい
+    tri(p0, p1, p2, n0, n1, n2, m, t0, t1, t2) {
+      const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2], wx = p2[0] - p0[0], wy = p2[1] - p0[1], wz = p2[2] - p0[2];
+      const gx = uy * wz - uz * wy, gy = uz * wx - ux * wz, gz = ux * wy - uy * wx;
+      if (gx * gx + gy * gy + gz * gz < 1e-9) return;
+      this.vert(p0, n0, m, t0);
+      if (gx * (n0[0] + n1[0] + n2[0]) + gy * (n0[1] + n1[1] + n2[1]) + gz * (n0[2] + n1[2] + n2[2]) < 0) { this.vert(p2, n2, m, t2); this.vert(p1, n1, m, t1); }
+      else { this.vert(p1, n1, m, t1); this.vert(p2, n2, m, t2); }
+    }
+    quad(a, b, c, d, na, nb, nc, nd, m, ta, tb, tc, td) {
+      this.tri(a, b, c, na, nb, nc, m, ta, tb, tc);
+      this.tri(a, c, d, na, nc, nd, m, ta, tc, td);
+    }
+
+    // 断面を中心軸のまわりに回す（柱・ドーム・くぼみ・リング）
+    lathe(cx, cy, pts, seg) {
+      const prof = profile(pts), N = seg || 28;
+      for (let k = 0; k < N; k++) {
+        const a0 = k / N * Math.PI * 2, a1 = (k + 1) / N * Math.PI * 2;
+        const d0 = [Math.cos(a0), Math.sin(a0)], d1 = [Math.cos(a1), Math.sin(a1)];
+        const P = (d, q) => [cx + d[0] * q[0], cy + d[1] * q[0], q[1]], V = (d, n) => [d[0] * n[0], d[1] * n[0], n[1]];
+        for (const s of prof) this.quad(P(d0, s.a), P(d1, s.a), P(d1, s.b), P(d0, s.b), V(d0, s.n0), V(d1, s.n0), V(d1, s.n1), V(d0, s.n1), s.m);
+      }
+    }
+
+    // 左右対称の断面を線に沿って伸ばし、両端を丸く閉じる（壁・ターゲット）
+    sweep(path, pts) {
+      const prof = profile(pts), n = path.length, dir = [];
+      for (let i = 1; i < n; i++) {
+        const dx = path[i][0] - path[i - 1][0], dy = path[i][1] - path[i - 1][1], l = Math.hypot(dx, dy);
+        dir.push(l > 1e-6 ? [dx / l, dy / l] : dir.length ? dir[dir.length - 1] : [1, 0]);
+      }
+      const side = path.map((p, i) => {
+        const a = dir[Math.max(0, i - 1)], b = dir[Math.min(n - 2, i)];
+        let tx = a[0] + b[0], ty = a[1] + b[1];
+        const l = Math.hypot(tx, ty);
+        if (l < 1e-6) { tx = b[0]; ty = b[1]; } else { tx /= l; ty /= l; }
+        const k = 1 / Math.max(0.6, tx * b[0] + ty * b[1]);   // 曲がり角でも太さが変わらないように
+        return [-ty, tx, k];
+      });
+      const P = (i, q) => { const s = side[i], u = q[0] * s[2]; return [path[i][0] + s[0] * u, path[i][1] + s[1] * u, q[1]]; };
+      const V = (i, v) => [side[i][0] * v[0], side[i][1] * v[0], v[1]];
+      for (let i = 0; i < n - 1; i++) {
+        for (const s of prof) this.quad(P(i, s.a), P(i + 1, s.a), P(i + 1, s.b), P(i, s.b), V(i, s.n0), V(i + 1, s.n0), V(i + 1, s.n1), V(i, s.n1), s.m);
+      }
+      const half = prof.filter((s) => s.a[0] >= -1e-6 && s.b[0] >= -1e-6), K = 8;
+      for (const [i, t] of [[0, [-dir[0][0], -dir[0][1]]], [n - 1, dir[n - 2]]]) {
+        const s = [-t[1], t[0]], c = path[i];
+        for (let k = 0; k < K; k++) {
+          const d = [k, k + 1].map((x) => { const a = x / K * Math.PI, u = Math.cos(a), v = Math.sin(a); return [s[0] * u + t[0] * v, s[1] * u + t[1] * v]; });
+          const Q = (e, q) => [c[0] + e[0] * q[0], c[1] + e[1] * q[0], q[1]], W = (e, v) => [e[0] * v[0], e[1] * v[0], v[1]];
+          for (const g of half) this.quad(Q(d[0], g.a), Q(d[1], g.a), Q(d[1], g.b), Q(d[0], g.b), W(d[0], g.n0), W(d[1], g.n0), W(d[1], g.n1), W(d[0], g.n1), g.m);
+        }
+      }
+    }
+
+    // 輪郭を積み上げる。levels は [ふくらみ, 高さ, 材質]、center は上面のふたの中心
+    loft(shape, levels, center, top) {
+      const prof = profile(levels), n = shape.length;
+      const P = (v, q) => [v.x + v.nx * (v.r + q[0]), v.y + v.ny * (v.r + q[0]), q[1]], V = (v, k) => [v.nx * k[0], v.ny * k[0], k[1]];
+      for (let i = 0; i < n; i++) {
+        const p = shape[i], q = shape[(i + 1) % n];
+        for (const s of prof) this.quad(P(p, s.a), P(q, s.a), P(q, s.b), P(p, s.b), V(p, s.n0), V(q, s.n0), V(q, s.n1), V(p, s.n1), s.m);
+        const e = levels[levels.length - 1], up = [0, 0, 1];
+        this.tri([center[0], center[1], e[1]], P(p, e), P(q, e), up, up, up, top || e[2] || prof[prof.length - 1].m);
+      }
+    }
+
+    // 平らな図形（盤面のランプ・矢印）
+    flat(poly, center, z, m) {
+      const up = [0, 0, 1];
+      poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length]; this.tri([center[0], center[1], z], [p[0], p[1], z], [q[0], q[1], z], up, up, up, m); });
+    }
+
+    // 線に沿った管（ゴム・バネ・ワイヤー）。ref は管の向きを決める基準の方向
+    tube(path, rad, m, ref, bend) {
+      const n = path.length, K = 7, frames = path.map((p, i) => {
+        const a = path[Math.max(0, i - 1)], b = path[Math.min(n - 1, i + 1)], t = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+        const r = ref ? ref(i) : [0, 0, 1], d = r[0] * t[0] + r[1] * t[1] + r[2] * t[2];
+        const u = unit([r[0] - t[0] * d, r[1] - t[1] * d, r[2] - t[2] * d]);
+        return [u, [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]]];
+      });
+      const N = (i, k) => { const a = k / K * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), f = frames[i]; return [0, 1, 2].map((j) => f[0][j] * c + f[1][j] * s); };
+      for (let i = 0; i < n - 1; i++) {
+        for (let k = 0; k < K; k++) {
+          const q = [[i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]].map(([g, h]) => { const v = N(g, h), p = path[g]; return { p: [p[0] + v[0] * rad, p[1] + v[1] * rad, p[2] + v[2] * rad], v }; });
+          const t0 = bend ? i / (n - 1) : 0, t1 = bend ? (i + 1) / (n - 1) : 0;
+          this.quad(q[0].p, q[1].p, q[2].p, q[3].p, q[0].v, q[1].v, q[2].v, q[3].v, m, t0, t1, t1, t0);
+        }
+      }
+    }
+
+    box(x0, y0, z0, x1, y1, z1, side, top) {
+      const c = [(x0 + x1) / 2, (y0 + y1) / 2], b = 1.5;
+      this.loft(polyShape([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]), [[0, z0, side], [0, z1 - b, side], [-b, z1, top || side]], c, top || side);
+    }
+
+    // テクスチャを貼る四角形（色の代わりに画像の位置を入れる）
+    sheet(a, b, c, d, n) {
+      const M = (u, v) => ({ c: [u, v, 0], glow: 0, gloss: 0, mask: 0 }), q = [[a, 0, 0], [b, 1, 0], [c, 1, 1], [d, 0, 1]];
+      for (const t of [[0, 1, 2], [0, 2, 3]]) {
+        const p = t.map((i) => q[i]);
+        const u = [0, 1, 2].map((j) => p[1][0][j] - p[0][0][j]), w = [0, 1, 2].map((j) => p[2][0][j] - p[0][0][j]);
+        const g = (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2];
+        for (const i of g < 0 ? [0, 2, 1] : [0, 1, 2]) this.vert(p[i][0], n, M(p[i][1], p[i][2]));
+      }
+    }
+  }
+
+  // ---------------------------------------------------------- 輪郭（loft 用：点・外向きの法線・半径）
+  function polyShape(v) {
+    const n = v.length, out = [];
+    let area = 0;
+    for (let i = 0; i < n; i++) { const a = v[i], b = v[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+    const s = area < 0 ? -1 : 1;
+    for (let i = 0; i < n; i++) {
+      const a = v[i], b = v[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = s * dy / l, ny = -s * dx / l;
+      out.push({ x: a[0], y: a[1], nx, ny, r: 0 }, { x: b[0], y: b[1], nx, ny, r: 0 });
+    }
+    return out;
+  }
+  // 角を半径 r で丸めた凸多角形
+  function roundShape(v, r) {
+    const e = polyShape(v), n = e.length, out = [];
+    for (let i = 0; i < n; i += 2) {
+      const p = e[(i + n - 1) % n], q = e[i];
+      const a0 = Math.atan2(p.ny, p.nx);
+      let d = Math.atan2(q.ny, q.nx) - a0;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      for (let k = 0; k <= 5; k++) { const a = a0 + d * k / 5; out.push({ x: q.x, y: q.y, nx: Math.cos(a), ny: Math.sin(a), r }); }
+    }
+    return out;
+  }
+  // フリッパー（太さの違う2つの円をつないだ形。支点が原点、+x 向き）
+  function flipperShape(L, r1, r2) {
+    const t = Math.acos(clamp((r1 - r2) / L, -1, 1)), out = [];
+    for (let k = 0; k <= 8; k++) { const a = -t + 2 * t * k / 8; out.push({ x: L, y: 0, nx: Math.cos(a), ny: Math.sin(a), r: r2 }); }
+    for (let k = 0; k <= 12; k++) { const a = t + (Math.PI * 2 - 2 * t) * k / 12; out.push({ x: 0, y: 0, nx: Math.cos(a), ny: Math.sin(a), r: r1 }); }
+    return out;
+  }
+  function ringPoly(x, y, r, n) { const o = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; o.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); } return o; }
+  function arrowPoly(x, y, ang, s) {
+    const c = Math.cos(ang), d = Math.sin(ang);
+    return [[s, 0], [-s * 0.6, -s * 0.7], [-s * 0.2, 0], [-s * 0.6, s * 0.7]].map((p) => [x + p[0] * c - p[1] * d, y + p[0] * d + p[1] * c]);
+  }
+  function decoPoly(o) {
+    const a = o.angle * DEG, r = o.r;
+    if (o.shape === 'circle') return ringPoly(o.x, o.y, r, 24);
+    if (o.shape === 'arrow') return arrowPoly(o.x, o.y, a - Math.PI / 2, r);
+    if (o.shape === 'heart') {
+      const pts = [], k = r / 16, c = Math.cos(a), s = Math.sin(a);
+      for (const b of [[[0, 14], [-24, -2], [-12, -20], [0, -8]], [[0, -8], [12, -20], [24, -2], [0, 14]]]) {
+        for (let i = 0; i < 12; i++) {
+          const t = i / 12, u = 1 - t, w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+          const x = k * w.reduce((q, g, j) => q + g * b[j][0], 0), y = k * w.reduce((q, g, j) => q + g * b[j][1], 0);
+          pts.push([o.x + x * c - y * s, o.y + x * s + y * c]);
+        }
+      }
+      return pts;
+    }
+    const n = o.shape === 'diamond' ? 2 : 5, inner = o.shape === 'diamond' ? 0.55 : 0.45, pts = [];
+    for (let i = 0; i < n * 2; i++) { const b = a + i * Math.PI / n - Math.PI / 2, q = i % 2 ? r * inner : r; pts.push([o.x + Math.cos(b) * q, o.y + Math.sin(b) * q]); }
+    return pts;
+  }
+
+  // ---------------------------------------------------------- シェーダー
+  const GLSL_VERT = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in vec3 aCol;
+layout(location=3) in vec4 aPar;
+uniform mat4 uVP, uModel, uSVP;
+uniform vec3 uBend;
+uniform float uMir;
+out vec3 vW, vN, vC, vS, vG;
+void main() {
+  vec3 p = aPos;
+  p.xy += uBend.xy * uBend.z * 4.0 * aPar.w * (1.0 - aPar.w);
+  vec4 w = uModel * vec4(p, 1.0);
+  vN = mat3(uModel) * aNor;
+  vW = w.xyz; vC = aCol; vG = aPar.xyz;
+  vS = (uSVP * vec4(w.xyz + normalize(vN) * 1.5, 1.0)).xyz * 0.5 + 0.5;
+  w.z *= uMir;
+  gl_Position = uVP * w;
+}`;
+  // uKind：0 部品 / 1 ボール / 2 盤面 / 3 背板 / 4 単色（隠れたボールの透かし）
+  const GLSL_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2DShadow;
+in vec3 vW, vN, vC, vS, vG;
+uniform sampler2DShadow uShadow;
+uniform sampler2D uTex;
+uniform vec3 uEye, uSun, uSunC, uAmb, uSky, uGnd, uTint;
+uniform vec4 uLP[8];
+uniform vec3 uLC[8];
+uniform int uLN, uKind;
+uniform float uMir, uShOn, uAlpha;
+uniform vec2 uFx, uTable;
+out vec4 outC;
+float shade() {
+  if (uShOn < 0.5 || vS.x < 0.0 || vS.x > 1.0 || vS.y < 0.0 || vS.y > 1.0) return 1.0;
+  vec2 px = 1.0 / vec2(textureSize(uShadow, 0));
+  float s = 0.0;
+  for (int i = 0; i < 4; i++) s += texture(uShadow, vec3(vS.xy + px * (vec2(float(i & 1), float(i >> 1)) * 2.4 - 1.2), vS.z));
+  return s * 0.25;
+}
+vec3 env(vec3 r) {
+  vec3 c = mix(uGnd, uSky, smoothstep(-0.2, 1.0, r.z));
+  float a = smoothstep(0.2, 0.06, abs(r.x + 0.4)) * smoothstep(0.8, 0.45, abs(r.y));
+  float b = smoothstep(0.14, 0.04, abs(r.x - 0.46)) * smoothstep(0.7, 0.4, abs(r.y));
+  return c + (a * 1.5 + b * 0.8) * smoothstep(0.15, 0.5, r.z);
+}
+vec3 finish(vec3 c) {
+  c = mix(c, 0.7 + 0.3 * (1.0 - exp(-(c - 0.7) / 0.3)), step(0.7, c));
+  return pow(max(c, 0.0), vec3(1.0 / 2.2));
+}
+void main() {
+  if (uKind == 4) { outC = vec4(uTint, uAlpha); return; }
+  if (uKind == 3) { outC = vec4(finish(texture(uTex, vC.xy).rgb), 0.0); return; }
+  if (uMir < 0.0 && vW.z < 0.0) discard;
+  vec3 N = normalize(vN), V = normalize(uEye - vW), H = normalize(V + uSun), c;
+  float sh = shade(), nl = max(dot(N, uSun), 0.0), nh = max(dot(N, H), 0.0);
+  float fr = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  vec3 lit = uAmb * (0.75 + 0.25 * N.z) + uSunC * nl * sh, lamp = vec3(0.0), shine = vec3(0.0);
+  for (int i = 0; i < uLN; i++) {
+    vec3 d = uLP[i].xyz - vW;
+    float q = length(d), at = max(1.0 - q / uLP[i].w, 0.0);
+    at *= at; d /= max(q, 0.001);
+    lamp += uLC[i] * at * (0.3 + 0.7 * max(dot(N, d), 0.0));
+    shine += uLC[i] * at * pow(max(dot(N, normalize(d + V)), 0.0), 36.0);
+  }
+  if (uKind == 2) {
+    vec4 t = texture(uTex, vC.xy);
+    if (t.a < 0.5) discard;
+    c = t.rgb * (lit + lamp) + lamp * 0.09 + shine * 0.35 + pow(nh, 90.0) * 0.05 * sh;
+    outC = vec4(finish(c), uAlpha);
+    return;
+  }
+  if (uKind == 1) {
+    vec3 r = reflect(-V, N), up = env(r);
+    float k = vW.z / max(-r.z, 0.03);
+    vec2 uv = (vW.xy + r.xy * k) / uTable;
+    vec3 fl = textureLod(uTex, clamp(uv, 0.0, 1.0), 1.5 + k * 0.03).rgb * 1.6 + uGnd * 0.35;
+    fl *= smoothstep(0.0, 14.0, k) * 0.9 + 0.1;
+    c = mix(fl, up, smoothstep(-0.12, 0.1, r.z));
+    // ボールはいちばん目で追うもの。暗い盤面でも埋もれないよう、地の明るさを持たせる
+    c = c * mix(uTint, vec3(1.0), 0.2) * 1.25 + uTint * (0.13 + lit * (0.3 + 0.25 * N.z));
+    c += (pow(nh, 200.0) * 2.5 + pow(nh, 20.0) * 0.4) * (0.4 + 0.6 * sh) + shine * 1.6 + lamp * 0.3 + (uSky + 0.25) * fr * 0.9;
+    outC = vec4(finish(c), 1.0);
+    return;
+  }
+  float gloss = vG.y;
+  c = vC * (lit + lamp) + (env(reflect(-V, N)) * (fr + 0.09) + uSunC * pow(nh, mix(14.0, 120.0, gloss)) * 0.9 * sh + shine) * gloss;
+  c += vC * vG.x * uFx.y + mix(vC, vec3(1.0), 0.65) * vG.z * uFx.x;
+  if (uMir < 0.0) c *= exp(-vW.z * 0.025);
+  outC = vec4(finish(c), uAlpha);
+}`;
+  const GLSL_DEPTH_FRAG = `#version 300 es
+precision mediump float;
+void main() {}`;
+  // 光のにじみ・火花・衝撃波
+  const GLSL_SPRITE_VERT = `#version 300 es
+layout(location=0) in vec3 aC;
+layout(location=1) in vec2 aQ;
+layout(location=2) in vec4 aCol;
+layout(location=3) in vec2 aS;
+uniform mat4 uVP;
+uniform vec3 uR, uU;
+out vec2 vQ; out vec4 vCol; flat out float vK;
+void main() {
+  vec3 p = aC + (mod(aS.y, 2.0) > 0.5 ? vec3(aQ, 0.0) : uR * aQ.x + uU * aQ.y) * aS.x;
+  vQ = aQ; vCol = aCol; vK = aS.y;
+  gl_Position = uVP * vec4(p, 1.0);
+}`;
+  const GLSL_SPRITE_FRAG = `#version 300 es
+precision mediump float;
+in vec2 vQ; in vec4 vCol; flat in float vK;
+out vec4 outC;
+void main() {
+  float d = length(vQ), a, k = 0.0;
+  if (d > 1.0) discard;
+  if (vK < 1.5) { a = (1.0 - d) * (1.0 - d); }
+  else if (vK < 2.5) { a = smoothstep(1.0, 0.55, d); k = 1.0; }
+  else { a = smoothstep(0.62, 0.86, d) * smoothstep(1.0, 0.92, d); k = 0.5; }
+  a *= vCol.a;
+  outC = vec4(vCol.rgb * a, a * k);
+}`;
+  const SPRITE = { glow: 0, pool: 1, spark: 2, ring: 3 };   // 奇数は盤面に寝かせて描く
+
+  let webgl2 = null;
+  function canUse3D() {
+    if (webgl2 !== null) return webgl2;
+    webgl2 = false;
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      if (gl) { webgl2 = true; const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
+    } catch (e) { /* 使えない環境では平面表示 */ }
+    return webgl2;
+  }
+
+  class View3D {
+    constructor(canvas, opts) {
+      this.canvas = canvas;
+      this.opts = opts || {};
+      this.cam = { yaw: 0, tilt: 0, zoom: 1, px: 0, py: 0 };    // エディタの視点操作（作品には保存しない）
+      this.inset = { l: 0, b: 0 };                              // 画面の左・下で、台を重ねたくない幅（px）
+      this.sway = { x: 0, y: 0 };
+      this.quality = 0;                                         // 0 きれい / 1 映り込みなし / 2 影もなし
+      this.w = this.h = this.dpr = 1;
+      this.anim = new Map();
+      this.sparks = [];
+      this.key = '';
+      const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+      if (!gl) throw new Error('WebGL2 is not available');
+      this.gl = gl;
+      canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+      canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.setup(); this.key = ''; if (this.p) this.setProject(this.p); if (this.opts.onReady) this.opts.onReady(); });
+      this.setup();
+    }
+
+    setup() {
+      const gl = this.gl;
+      const build = (vs, fs) => {
+        const pr = gl.createProgram();
+        for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('shader: ' + gl.getShaderInfoLog(s));
+          gl.attachShader(pr, s);
+        }
+        gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('program: ' + gl.getProgramInfoLog(pr));
+        const u = {}, n = gl.getProgramParameter(pr, gl.ACTIVE_UNIFORMS) || 0;
+        for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(pr, i).name; u[nm.replace('[0]', '')] = gl.getUniformLocation(pr, nm); }
+        return { pr, u };
+      };
+      this.main = build(GLSL_VERT, GLSL_FRAG);
+      this.depth = build(GLSL_VERT, GLSL_DEPTH_FRAG);
+      this.sprite = build(GLSL_SPRITE_VERT, GLSL_SPRITE_FRAG);
+      const layout = (list, stride) => {
+        const vao = gl.createVertexArray(), buf = gl.createBuffer();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        let off = 0;
+        list.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, off); off += n * 4; });
+        return { vao, buf };
+      };
+      this.mesh = layout([3, 3, 3, 4], VSIZE);
+      this.quads = layout([3, 2, 4, 2], 11);
+      this.tex = gl.createTexture();
+      this.boardTex = gl.createTexture();
+      // 影：光の側から見た奥行きだけを描く
+      this.shTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.shTex);
+      this.shW = 1024; this.shH = 2048;
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, this.shW, this.shH);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+        [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      this.shFB = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFB);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shTex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    dispose() {
+      const x = this.gl.getExtension('WEBGL_lose_context');
+      if (x) x.loseContext();
+      this.lost = true;
+    }
+
+    setSize(w, h, dpr) {
+      w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+      dpr *= [1, 0.8, 0.6][this.quality];
+      const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr));
+      if (this.canvas.width !== pw || this.canvas.height !== ph) { this.canvas.width = pw; this.canvas.height = ph; }
+      this.w = w; this.h = h; this.dpr = dpr;
+      this.fitKey = '';
+    }
+
+    // テーブルの内容が変わったときだけ、形と盤面の絵を作り直す
+    setProject(p) {
+      const T = p.table, key = p.title + '|' + JSON.stringify(p.objects) + '|' + JSON.stringify(T, (k, v) => (k === 'bgImage' || k === 'camTilt' ? undefined : v));
+      this.p = p; this.T = T;
+      if (this.lost) return;
+      if (key === this.key && this.bgImage === T.bgImage) {
+        if (this.rough && !this.draft) this.paintFloor();          // ドラッグが終わったら、盤面の絵を精細に描き直す
+        return;
+      }
+      this.key = key; this.bgImage = T.bgImage; this.fitKey = '';
+      this.buildMesh();
+      this.turn = this.draft ? (this.turn || 0) + 1 : 0;
+      if (this.turn % 3) this.rough = true; else this.paintFloor();   // ドラッグ中、時間のかかる盤面の絵は3回に1回だけ
+      this.paintBoard();
+    }
+
+    // ---------------------------------------------------------- 部品の形
+    buildMesh() {
+      const T = this.T, b = new MeshBuilder(), items = this.items = [], rel = clamp(T.relief, 0.4, 2);
+      const metal = mat('#c9d2e6', 0, 1), rubber = mat('#f3ead6', 0, 0.25);
+      // 動く部品：形を1つ作り、描くたびに位置・光り方を決める
+      const part = (o, make, pose, noShadow) => { const first = b.count; make(); items.push({ o, first, count: b.count - first, pose, noShadow }); };
+      const railH = this.railH = HEIGHT.wall * rel + 7;
+      const objs = this.p.objects;
+
+      objs.forEach((o, i) => {
+        const c = o.color || T.wallColor, k = rel * clamp(o.tall || 1, 0.3, 3), up = (i % 9) * 0.04; // 重なった部品の上面がちらつかないように少しずらす
+        switch (o.type) {
+          case 'wall': case 'curve': {
+            const H = HEIGHT.wall * k + up, r = o.thick, h = Math.max(1, H - r * 0.9), body = mat(mix(c, '#000000', 0.5), 0.1, 0.5), neon = mat(c, 0.8, 0.6);
+            const pts = [[r, 0, body], [r, h, body]];
+            for (let j = 1; j <= 8; j++) { const a = j / 8 * Math.PI; pts.push([r * Math.cos(a), h + r * 0.9 * Math.sin(a), neon]); }
+            pts.push([-r, 0, body]);
+            b.sweep(o.type === 'wall' ? [[o.x1, o.y1], [o.x2, o.y2]] : bezierPts(o), pts);
+            break;
+          }
+          case 'post': {
+            const H = HEIGHT.post * k, r = o.r, top = mat(c, 0.12, 0.9), base = mat(mix(c, '#000000', 0.45), 0, 0.5);
+            b.lathe(o.x, o.y, [[r * 0.8, 0, base], [r * 0.8, 6, base], [r, 8, rubber], [r, 16, rubber], [r * 0.8, 18, base], [r * 0.8, H - r * 0.5, top], [r * 0.6, H - r * 0.16, top], [r * 0.3, H - r * 0.03, top], [0, H, top]], 20);
+            break;
+          }
+          case 'bumper': {
+            const r = o.r, H = HEIGHT.bumper * k, z = H * 0.6, dark = mat(mix(c, '#000000', 0.62), 0.05, 0.7), band = mat(c, 0.75, 0.5, 0.6);
+            b.lathe(o.x, o.y, [[r * 1.1, 0, dark], [r * 1.1, 2.5, dark], [r, 4, dark], [r, 9, dark], [r, 9, band], [r, 15, band], [r, 15, dark], [r * 0.94, z, dark]], 36);
+            const cap = mat(c, 0.42, 0.9, 0.9), ring = mat('#ffffff', 0.35, 0.8, 0.9), core = mat(mix(c, '#ffffff', 0.35), 0.5, 0.9, 1), d = H - z;
+            const dome = (q) => d * Math.sqrt(Math.max(0, 1 - q * q * 0.92));
+            const cp = [[r * 1.0, 0, cap], [r * 1.05, d * 0.12, cap]];
+            for (const [q, m] of [[0.94, cap], [0.82, cap], [0.68, cap], [0.56, cap], [0.44, ring], [0.3, core], [0.15, core], [0, core]]) cp.push([r * q, dome(q), m]);
+            part(o, () => b.lathe(0, 0, cp, 36), (s) => {
+              const f = s ? s.flash : 0;
+              return { m: place(o.x, o.y, z, 0, 1 + 0.12 * f, 1 + 0.12 * f, 1 - 0.35 * f), flash: f * 1.3, glow: 1 };
+            });
+            break;
+          }
+          case 'slingshot': {
+            const n = slingNormal(o), H = HEIGHT.sling * k, tri = [[o.x1, o.y1], [o.x2, o.y2], [o.x3, o.y3]], ctr = [(o.x1 + o.x2 + o.x3) / 3, (o.y1 + o.y2 + o.y3) / 3];
+            const body = mat(mix(c, '#000000', 0.7), 0.1, 0.3), plate = mat(mix(c, '#000000', 0.35), 0.16, 0.9), edge = mat(c, 0.6, 0.8), band = mat(mix(c, '#ffffff', 0.55), 0.25, 0.4, 1);
+            const sh = roundShape(tri, 4);
+            b.loft(sh, [[-9, 0, body], [-9, H - 4, body], [-5.5, H - 4, edge], [-5.5, H - 1.5, edge], [-7, H, plate]], ctr, plate);
+            for (const p of tri) b.lathe(p[0], p[1], [[3.2, 0, metal], [3.2, H + 1, metal], [2, H + 2.5, metal], [0, H + 3, metal]], 12);
+            b.tube([[o.x2, o.y2, 12], [o.x3, o.y3, 12], [o.x1, o.y1, 12]], 3, mat(mix(c, '#ffffff', 0.55), 0.15, 0.4));
+            // はじく面のゴム（当たるとふくらむ）と、上面の矢印ランプ
+            part(o, () => {
+              const path = [];
+              for (let j = 0; j <= 12; j++) path.push([o.x1 + (o.x2 - o.x1) * j / 12, o.y1 + (o.y2 - o.y1) * j / 12, 12]);
+              b.tube(path, 4, band, null, true);
+              b.flat(arrowPoly(ctr[0], ctr[1], Math.atan2(n[1], n[0]), 8), ctr, H + 0.4, mat(c, 0.9, 0.5, 1));
+            }, (s) => { const f = s ? s.flash : 0; return { flash: f, glow: 1, bend: [n[0], n[1], f * 9] }; });
+            break;
+          }
+          case 'flipper': {
+            const g = flipperGeom(o), H = HEIGHT.flipper * rel, body = mat(c, 0.08, 0.7), rub = mat(mix(c, '#ff2a6d', 0.75), 0.22, 0.35);
+            part(o, () => {
+              b.loft(flipperShape(o.length, g.r1, g.r2), [[-2, 2, body], [-2, 5, body], [0, 5.5, rub], [0, H - 5, rub], [-2, H - 4.5, body], [-2, H - 1.5, body], [-3.5, H, body]], [o.length * 0.4, 0], body);
+              b.lathe(0, 0, [[g.r1 * 0.42, H - 1, metal], [g.r1 * 0.42, H + 2, metal], [g.r1 * 0.25, H + 3, metal], [0, H + 3.2, metal]], 16);
+            }, (s) => ({ m: place(o.x, o.y, 0, s && s.ang !== undefined ? s.ang : g.rest), flash: 0, glow: 1 }));
+            break;
+          }
+          case 'target': case 'droptarget': {
+            const drop = o.type === 'droptarget', H = HEIGHT.target * rel, r = 5, face = mat(c, 0.85, 0.6, 0.8), line = mat('#ffffff', 0.5, 0.6, 0.8), id = o.id;
+            part(o, () => b.sweep([[o.x1, o.y1], [o.x2, o.y2]], [[r, 0, face], [r, H - 2, face], [r - 1.8, H, face], [1.3, H, face], [0, H, line], [-1.3, H, line], [-(r - 1.8), H, face], [-r, H - 2, face], [-r, 0, face]]),
+              (s, dt) => {
+                const on = drop ? !(s && s.down) : !!(s && s.lit) || !s;
+                const dz = drop ? this.ease(id, s && s.down ? -H - 3 : 0, dt, 16) : 0;
+                return { m: place(0, 0, dz), flash: s ? s.flash : 0, glow: on ? 1 : 0.06 };
+              });
+            break;
+          }
+          case 'rollover': {
+            const r = o.r;
+            part(o, () => {
+              const rim = mat(c, 0.7, 0.6, 0.6), lens = mat(mix(c, '#000000', 0.25), 0.75, 0.9, 0.8), mark = mat(mix(c, '#ffffff', 0.6), 0.8, 0.5, 0.8);
+              b.lathe(o.x, o.y, [[r, 0.2, rim], [r - 0.6, 1.2, rim], [r - 2.4, 1.2, rim], [r - 3, 0.7, rim], [0, 0.8, lens]], 28);
+              b.flat(arrowPoly(o.x, o.y + r * 0.1, -Math.PI / 2, r * 0.55), [o.x, o.y], 1.3, mark);
+            }, (s) => ({ flash: s ? s.flash * 0.6 : 0, glow: s && s.lit ? 1.15 : 0.2 }), true);
+            // ボールが踏むワイヤー
+            const w = [];
+            for (let j = 0; j <= 10; j++) w.push([o.x, o.y - r * 0.8 + r * 1.6 * j / 10, 1 + 4.5 * Math.sin(j / 10 * Math.PI)]);
+            b.tube(w, 0.9, metal, () => [1, 0, 0]);
+            break;
+          }
+          case 'hole': {
+            const r = o.r, wall = mat(mix(c, '#000000', 0.55), 0.3, 0.3), deep = mat(mix(c, '#000000', 0.9), 0, 0.2), rim = mat(c, 0.6, 0.9, 0.8), D = 30;
+            b.lathe(o.x, o.y, [[r, 0, wall], [r - 1, -7, wall], [r - 2, -D, deep], [0, -D, deep]], 28);
+            part(o, () => {
+              const p = [];
+              for (let j = 0; j <= 7; j++) { const a = j / 7 * Math.PI; p.push([r + 0.5 + 3 * Math.cos(a), 0.2 + 2.6 * Math.sin(a), rim]); }
+              b.lathe(o.x, o.y, p, 32);
+            }, (s, dt, time) => ({ flash: s ? (s.holding ? 0.5 + 0.5 * Math.sin(time * 18) : s.flash) : 0, glow: 1 }), true);
+            break;
+          }
+          case 'gate': {
+            const dx = o.x2 - o.x1, dy = o.y2 - o.y1, L = Math.hypot(dx, dy), H = HEIGHT.gate * rel, id = o.id;
+            for (const p of [[o.x1, o.y1], [o.x2, o.y2]]) b.lathe(p[0], p[1], [[2, 0, metal], [2, H + 1, metal], [0, H + 2.4, metal]], 10);
+            b.tube([[o.x1, o.y1, H], [o.x2, o.y2, H]], 1.2, metal);
+            // 押されると上へ開く扉
+            part(o, () => {
+              const m = mat(c, 0.45, 0.6, 0.6);
+              for (let j = 0; j < 3; j++) { const z = -(H - 5) * (j + 1) / 3; b.tube([[-L / 2 + 2, 0, z], [L / 2 - 2, 0, z]], 1.1, m); }
+              for (const x of [-L / 2 + 2, 0, L / 2 - 2]) b.tube([[x, 0, 0], [x, 0, -(H - 5)]], 1.1, m, () => [0, 1, 0]);
+            }, (s, dt) => {
+              const a = this.ease(id, s && s.flash > 0.75 ? 1.25 : 0, dt, s && s.flash > 0.75 ? 30 : 9);
+              return { m: mul4(place((o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2, H, Math.atan2(dy, dx)), rotX(a)), flash: 0, glow: 1 };
+            });
+            break;
+          }
+          case 'plunger': {
+            const bottom = Math.min(T.height, o.y + 90), len = Math.max(20, bottom - o.y - 10), steel = mat(mix(c, '#ffffff', 0.25), 0, 1), dark = mat(mix(c, '#000000', 0.35), 0, 0.8);
+            const axis = new Float32Array([1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1]);  // z軸 → y軸
+            const top = (s) => o.y + (s ? s.pull || 0 : 0) * PLUNGER_TRAVEL;
+            part(o, () => {
+              b.tf = axis;
+              b.lathe(0, 0, [[0, 0, steel], [9, 0, steel], [11, 1.5, steel], [11, 8.5, steel], [9, 10, steel], [0, 10, steel]], 22);
+              b.lathe(0, 0, [[3, 9, dark], [3, len + 11, dark], [0, len + 12, dark]], 12);
+              b.tf = null;
+            }, (s) => ({ m: place(o.x, top(s), 12), flash: 0, glow: 1 }));
+            part(o, () => {
+              const p = [], N = 84;
+              for (let j = 0; j <= N; j++) { const a = j / N * Math.PI * 14; p.push([Math.cos(a) * 7.5, j / N * len, Math.sin(a) * 7.5]); }
+              b.tube(p, 1.3, dark, (j) => { const a = j / N * Math.PI * 14; return [Math.cos(a), 0, Math.sin(a)]; });
+            }, (s) => { const t = top(s) + 10; return { m: place(o.x, t, 12, 0, 1, Math.max(0.1, (bottom - t) / len), 1), flash: 0, glow: 1 }; });
+            break;
+          }
+          case 'deco': {
+            const lamp = mat(c, 1, 0.5);
+            part(o, () => b.flat(decoPoly(o), [o.x, o.y], 0.6 + up, lamp), (s, dt, time) => ({ flash: 0, glow: this.blink(o, time) }), true);
+            break;
+          }
+        }
+      });
+
+      // 台のふちと前のバー
+      const W = T.width, H = T.height, cab = mat(mix(T.bg2, '#05060c', 0.45), 0, 0.5), trim = mat(mix(T.wallColor, '#1c2236', 0.72), 0.03, 1);
+      b.box(-RAIL, -RAIL, -CAB, 0, H + 34, railH, cab, trim);
+      b.box(W, -RAIL, -CAB, W + RAIL, H + 34, railH, cab, trim);
+      b.box(0, -RAIL, -CAB, W, 0, railH, cab, trim);
+      b.box(0, H + 14, -CAB, W, H + 34, 5, cab, trim);
+      b.flat([[0, H], [W, H], [W, H + 14], [0, H + 14]], [W / 2, H + 7], -CAB, mat('#05060c', 0, 0));
+      const fixed = b.count;
+      const f0 = b.count;
+      b.sheet([0, 0, 0], [W, 0, 0], [W, H, 0], [0, H, 0], [0, 0, 1]);
+      const f1 = b.count;
+      b.sheet([0, -RAIL, railH + 118], [W, -RAIL, railH + 118], [W, -RAIL, railH], [0, -RAIL, railH], [0, 1, 0]);
+      const f2 = b.count, R = 1, sph = [];
+      for (let j = 0; j <= 20; j++) { const a = -Math.PI / 2 + j / 20 * Math.PI; sph.push([Math.cos(a) * R, Math.sin(a) * R, metal]); }
+      b.lathe(0, 0, sph, 32);
+      this.range = { floor: [f0, f1 - f0], board: [f1, f2 - f1], ball: [f2, b.count - f2] };
+
+      // 動かない部品は、動く部品のあいだをつないだ範囲ごとにまとめて描く
+      this.still = [];
+      let at = 0;
+      for (const it of items) { if (it.first > at) this.still.push([at, it.first - at]); at = it.first + it.count; }
+      if (fixed > at) this.still.push([at, fixed - at]);
+
+      const gl = this.gl;
+      gl.bindVertexArray(this.mesh.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.mesh.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(b.a), gl.STATIC_DRAW);
+      this.triangles = b.count / 3;
+      this.lightMatrix();
+    }
+
+    // 目標の値へなめらかに近づける（倒れる的・ゲートの扉など）
+    ease(id, to, dt, rate) {
+      const v = this.anim.has(id) ? this.anim.get(id) : to, n = v + (to - v) * Math.min(1, dt * rate);
+      this.anim.set(id, n);
+      return n;
+    }
+    blink(o, time) { return o.blink ? 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(time * 4 + o.x * 0.05 + o.y * 0.03)) : 1; }
+
+    lightMatrix() {
+      const W = this.T.width, H = this.T.height, L = SUN, r = unit([L[2], 0, -L[0]]);
+      const u = [L[1] * r[2] - L[2] * r[1], L[2] * r[0] - L[0] * r[2], L[0] * r[1] - L[1] * r[0]];
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (const x of [-RAIL, W + RAIL]) for (const y of [-RAIL, H + 40]) for (const z of [-20, 90]) {
+        [r, u, L].forEach((a, i) => { const d = a[0] * x + a[1] * y + a[2] * z; lo[i] = Math.min(lo[i], d); hi[i] = Math.max(hi[i], d); });
+      }
+      const s = [2 / (hi[0] - lo[0]), 2 / (hi[1] - lo[1]), -2 / (hi[2] - lo[2])];
+      const t = [-(hi[0] + lo[0]) / (hi[0] - lo[0]), -(hi[1] + lo[1]) / (hi[1] - lo[1]), (hi[2] + lo[2]) / (hi[2] - lo[2])];
+      this.svp = new Float32Array([r[0] * s[0], u[0] * s[1], L[0] * s[2], 0, r[1] * s[0], u[1] * s[1], L[1] * s[2], 0, r[2] * s[0], u[2] * s[1], L[2] * s[2], 0, t[0], t[1], t[2], 1]);
+    }
+
+    // ---------------------------------------------------------- 盤面の絵（平面表示と同じ描画を使い、部品の照り返しと影を足す）
+    paintFloor() {
+      const p = this.p, T = this.T, S = Math.min(2048 / Math.max(T.width, T.height), 2.2) * (this.draft ? 0.4 : 1);
+      this.rough = !!this.draft;                                  // draft：エディタでドラッグ中。粗くても速い方がよい
+      const cv = this.floorCv = this.floorCv || document.createElement('canvas');
+      cv.width = Math.round(T.width * S); cv.height = Math.round(T.height * S);
+      const ctx = cv.getContext('2d');
+      ctx.setTransform(S, 0, 0, S, 0, 0);
+      drawBackground(ctx, T, { onImage: () => { if (this.p === p) { this.paintFloor(); if (this.opts.onReady) this.opts.onReady(); } } }, p);
+      const line = (pts, w) => { ctx.lineWidth = w; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.stroke(); };
+      const pool = (x, y, r, c, a) => {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, rgba(c, a)); g.addColorStop(0.45, rgba(c, a * 0.5)); g.addColorStop(1, rgba(c, 0));
+        ctx.fillStyle = g; circle(ctx, x, y, r); ctx.fill();
+      };
+      for (const o of p.objects) if (o.type === 'text') drawObject(ctx, o, T, null, { px: S });
+      ctx.lineCap = ctx.lineJoin = 'round';
+      const wallPts = (o) => (o.type === 'wall' ? [[o.x1, o.y1], [o.x2, o.y2]] : bezierPts(o));
+      for (const o of p.objects) {
+        const c = o.color || T.wallColor;
+        ctx.save();
+        if (o.type === 'wall' || o.type === 'curve') {
+          ctx.globalAlpha = 0.6; ctx.shadowColor = c; ctx.strokeStyle = c;
+          ctx.shadowBlur = 34 * S; line(wallPts(o), o.thick * 2);
+          ctx.shadowBlur = 12 * S; line(wallPts(o), o.thick * 2);
+        } else if (o.type === 'bumper') pool(o.x, o.y, o.r * 2.3, c, 0.5);
+        else if (o.type === 'target' || o.type === 'droptarget') pool((o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2, 34, c, 0.3);
+        else if (o.type === 'slingshot') pool((o.x1 + o.x2 + o.x3) / 3, (o.y1 + o.y2 + o.y3) / 3, 70, c, 0.28);
+        else if (o.type === 'hole') pool(o.x, o.y, o.r * 2, c, 0.45);
+        ctx.restore();
+      }
+      // 部品の足元の暗がり
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 7 * S; ctx.fillStyle = ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      for (const o of p.objects) {
+        if (o.type === 'wall' || o.type === 'curve') line(wallPts(o), o.thick * 1.6);
+        else if (o.type === 'bumper' || o.type === 'post') { circle(ctx, o.x, o.y, o.r); ctx.fill(); }
+        else if (o.type === 'slingshot') { ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.lineTo(o.x3, o.y3); ctx.fill(); }
+        else if (o.type === 'target' || o.type === 'droptarget') line([[o.x1, o.y1], [o.x2, o.y2]], 11);
+      }
+      ctx.restore();
+      for (const o of p.objects) {
+        if (o.type === 'gate') {
+          const n = gateNormal(o);
+          ctx.fillStyle = rgba(o.color, 0.6);
+          arrow(ctx, (o.x1 + o.x2) / 2 + n[0] * 12, (o.y1 + o.y2) / 2 + n[1] * 12, Math.atan2(n[1], n[0]), 7);
+        } else if (o.type === 'droptarget') {      // 倒れたあとに残る溝
+          ctx.save();
+          ctx.setLineDash([3, 5]); ctx.strokeStyle = rgba(o.color, 0.7);
+          line([[o.x1, o.y1], [o.x2, o.y2]], 2.5);
+          ctx.restore();
+        }
+      }
+      // 穴は盤面をくり抜く
+      ctx.globalCompositeOperation = 'destination-out';
+      for (const o of p.objects) if (o.type === 'hole') { circle(ctx, o.x, o.y, o.r); ctx.fill(); }
+      ctx.globalCompositeOperation = 'source-over';
+      this.upload(this.tex, cv, true);
+    }
+
+    // 奥に立つ背板（タイトル）
+    paintBoard() {
+      const T = this.T, cv = this.boardCv = this.boardCv || document.createElement('canvas'), w = cv.width = 1024, h = cv.height = Math.round(1024 * 118 / T.width);
+      const ctx = cv.getContext('2d'), g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, mix(T.bg1, '#000000', 0.35)); g.addColorStop(1, mix(T.bg2, T.wallColor, 0.22));
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      const glow = ctx.createRadialGradient(w / 2, h * 1.1, 0, w / 2, h * 1.1, w * 0.55);
+      glow.addColorStop(0, rgba(T.wallColor, 0.4)); glow.addColorStop(1, rgba(T.wallColor, 0));
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = T.wallColor; ctx.lineWidth = 8; ctx.shadowColor = T.wallColor; ctx.shadowBlur = 26;
+      ctx.strokeRect(12, 12, w - 24, h - 24);
+      const text = this.p.title;
+      let size = h * 0.56;
+      ctx.font = '900 ' + size + 'px ' + FONT;
+      size = Math.min(size, size * (w - 110) / Math.max(1, ctx.measureText(text).width));
+      ctx.font = '900 ' + size + 'px ' + FONT;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = luminance(T.bg1) > 0.6 ? mix(T.wallColor, '#000000', 0.35) : '#ffffff';
+      ctx.shadowBlur = 34;
+      ctx.fillText(text, w / 2, h / 2 + size * 0.04);
+      this.upload(this.boardTex, cv, false);
+    }
+
+    upload(tex, cv, aniso) {
+      const gl = this.gl;
+      if (this.lost) return;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const x = aniso && gl.getExtension('EXT_texture_filter_anisotropic');
+      if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(x.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    }
+
+    // ---------------------------------------------------------- カメラ
+    // 傾き・向きから、テーブル全体がちょうど収まる距離と画面上の位置を求める
+    fit(tilt, yaw) {
+      const key = [this.w, this.h, tilt.toFixed(4), yaw.toFixed(4), this.railH, this.inset.l, this.inset.b].join();
+      if (key === this.fitKey) return this.fitted;
+      const T = this.T, W = T.width, H = T.height, ax = this.axes(tilt, yaw), F = 1 / Math.tan(FOV / 2), asp = this.w / this.h;
+      const pts = [];
+      for (const x of [-RAIL, W + RAIL]) for (const [y, z] of [[-RAIL, 0], [-RAIL, this.railH], [H + 34, -CAB], [H + 34, this.railH]]) pts.push([x - W / 2, y - H / 2, z]);
+      const span = (D) => {
+        const b = [1e9, -1e9, 1e9, -1e9];
+        for (const p of pts) {
+          const d = (v) => v[0] * p[0] + v[1] * p[1] + v[2] * p[2], q = D - d(ax.e), x = d(ax.r) * F / asp / q, y = d(ax.u) * F / q;
+          b[0] = Math.min(b[0], x); b[1] = Math.max(b[1], x); b[2] = Math.min(b[2], y); b[3] = Math.max(b[3], y);
+        }
+        return b;
+      };
+      const il = 2 * this.inset.l / this.w, ib = 2 * this.inset.b / this.h, padX = 2 - 12 / this.w - il, padY = 2 - 16 / this.h - ib, R = Math.hypot(W, H);
+      let lo = R * 0.8, hi = R * 40;
+      for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, b = span(m); if (b[1] - b[0] > padX || b[3] - b[2] > padY) lo = m; else hi = m; }
+      const b = span(hi), free = 2 - ib - (b[3] - b[2]);
+      this.fitKey = key;
+      // 縦に余裕があるときは少し下に寄せる（奥の背板が見え、フリッパーが親指に近くなる）
+      this.fitted = { D: hi, sx: il / 2 - (b[0] + b[1]) / 2, sy: -1 + ib + free * 0.36 - b[2] };
+      return this.fitted;
+    }
+
+    axes(tilt, yaw) {
+      const s = Math.sin(tilt), c = Math.cos(tilt), q = Math.sin(yaw), k = Math.cos(yaw);
+      return { e: [s * q, s * k, c], r: [k, -q, 0], u: [-c * q, -c * k, s] };
+    }
+
+    camera(shake) {
+      // 縦長の画面（スマホ）では、寝かせるほど台が小さく見えてしまうので、傾きを少し控えめにする
+      const T = this.T, cam = this.cam, slim = clamp((this.w / this.h) / (T.width / T.height) * 2 - 1.6, 0, 1);
+      const base = clamp(T.camTilt * (0.62 + 0.38 * slim) + cam.tilt, 0, 80) * DEG, turn = cam.yaw * DEG;
+      const f = this.fit(base, turn), tilt = Math.max(0, base - this.sway.y * 1.6 * DEG), ax = this.axes(tilt, turn + this.sway.x * 2.6 * DEG);
+      const D = f.D, c = [T.width / 2, T.height / 2, 0], F = 1 / Math.tan(FOV / 2), z = cam.zoom;
+      const eye = this.eye = [c[0] + ax.e[0] * D, c[1] + ax.e[1] * D, c[2] + ax.e[2] * D];
+      const dot = (v) => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]);
+      const view = new Float32Array([ax.r[0], ax.u[0], ax.e[0], 0, ax.r[1], ax.u[1], ax.e[1], 0, ax.r[2], ax.u[2], ax.e[2], 0, dot(ax.r), dot(ax.u), dot(ax.e), 1]);
+      const R = Math.hypot(T.width, T.height) * 0.6 + 300, n = Math.max(10, D - R), fa = D + R;
+      const px = z * f.sx + cam.px + (shake ? shake[0] * 2 / this.w : 0), py = z * f.sy + cam.py - (shake ? shake[1] * 2 / this.h : 0);
+      const proj = new Float32Array([F * z * this.h / this.w, 0, 0, 0, 0, F * z, 0, 0, -px, -py, -(fa + n) / (fa - n), -1, 0, 0, -2 * fa * n / (fa - n), 0]);
+      this.vp = mul4(proj, view);
+      this.ax = ax;
+    }
+
+    // テーブルの位置 → 画面の位置（CSSピクセル）
+    project(x, y, z) {
+      const m = this.vp, w = m[3] * x + m[7] * y + m[11] * z + m[15];
+      return { x: ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * this.w, y: (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5) * this.h };
+    }
+    // 画面の位置 → 高さ z の面の上の位置
+    unproject(sx, sy, z) {
+      const m = this.vp, X = sx / this.w * 2 - 1, Y = 1 - sy / this.h * 2;
+      const a = m[0] - X * m[3], b = m[4] - X * m[7], c = -(m[8] - X * m[11]) * z - (m[12] - X * m[15]);
+      const d = m[1] - Y * m[3], e = m[5] - Y * m[7], f = -(m[9] - Y * m[11]) * z - (m[13] - Y * m[15]), k = a * e - b * d || 1e-9;
+      return { x: (c * e - b * f) / k, y: (a * f - c * d) / k };
+    }
+
+    // ---------------------------------------------------------- 当たったときの演出
+    burst(x, y, color, n, speed) {
+      const c = linear(color);
+      for (let i = 0; i < n && this.sparks.length < 90; i++) {
+        const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.6);
+        this.sparks.push({ k: SPRITE.spark, x, y, z: 12, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 90 + Math.random() * 190, t: 0, life: 0.28 + Math.random() * 0.22, r: 1.6 + Math.random() * 1.6, c: c.map((q) => 0.45 + 0.55 * q) });
+      }
+    }
+    wave(x, y, r, color) { this.sparks.push({ k: SPRITE.ring, x, y, z: 2, vx: 0, vy: 0, vz: 0, t: 0, life: 0.3, r, c: linear(color) }); }
+
+    // ---------------------------------------------------------- 1コマ描く
+    // f: { st 部品の状態, time, dt, ball, trail, R, follow, shake }
+    render(f) {
+      const gl = this.gl, T = this.T;
+      if (this.lost || !T || !this.items) return;
+      const dt = f.dt || 0, time = f.time || 0, st = f.st || null, ball = f.ball || null, R = f.R || T.ballSize;
+      // カメラはボールにくっつけず、ゆっくり少しだけ追う（奥行きが感じられ、酔いにくい）
+      const tx = ball && f.follow ? clamp(ball.x / T.width * 2 - 1, -1, 1) : 0, ty = ball && f.follow ? clamp(ball.y / T.height * 2 - 1, -1, 1) : 0, q = Math.min(1, dt * 2.2);
+      this.sway.x += (tx - this.sway.x) * q; this.sway.y += (ty - this.sway.y) * q;
+      this.camera(f.shake);
+
+      const poses = this.items.map((it) => it.pose(st ? st[it.o.id] : null, dt, time));
+      let bz = R;
+      if (ball) {
+        bz = this.ease('#ball', ball.held ? -R * 0.55 : R, ball.held ? dt : dt * 1.6, 16);
+        if (ball.y > T.height - 6) bz = R - (ball.y - T.height + 6) * 1.6;    // 落ち口から下へ落ちる
+      } else this.anim.delete('#ball');
+      const ballM = ball ? place(ball.x, ball.y, bz, 0, R, R, R) : null;
+
+      // ランプ（光っている部品）が盤面・壁・ボールを照らす
+      const lamps = [];
+      for (const it of this.items) {
+        const o = it.o, s = st && st[o.id];
+        if (!s) continue;
+        const c = o.type === 'bumper' || o.type === 'slingshot' ? s.flash * 2.2 : o.type === 'hole' && s.holding ? 1.2 : o.type === 'rollover' ? (s.lit ? 0.4 : 0) + s.flash * 0.8 : o.type === 'target' || o.type === 'droptarget' ? s.flash * 1.6 : 0;
+        if (c > 0.03 && !lamps.some((l) => l.o === o)) { const p = centerOf(o); lamps.push({ o, k: c, p: [p[0], p[1], o.type === 'bumper' ? 44 : 20], r: o.type === 'rollover' ? 80 : 190, c: linear(o.color || T.wallColor) }); }
+      }
+      lamps.sort((a, b) => b.k - a.k);
+      lamps.length = Math.min(lamps.length, MAX_LAMPS);
+
+      const I = place(0, 0, 0), none = [0, 0, 0];
+      const drawAll = (u, mirror) => {
+        gl.uniform3fv(u.uBend, none);
+        gl.uniformMatrix4fv(u.uModel, false, I);
+        if (u.uFx) gl.uniform2f(u.uFx, 0, 1);
+        for (const r of this.still) gl.drawArrays(gl.TRIANGLES, r[0], r[1]);
+        this.items.forEach((it, i) => {
+          if (it.noShadow && !u.uFx) return;
+          const p = poses[i];
+          gl.uniformMatrix4fv(u.uModel, false, p.m || I);
+          gl.uniform3fv(u.uBend, p.bend || none);
+          if (u.uFx) gl.uniform2f(u.uFx, p.flash, p.glow);
+          gl.drawArrays(gl.TRIANGLES, it.first, it.count);
+        });
+        gl.uniform3fv(u.uBend, none);
+        if (ballM && !(mirror && bz < R - 1)) {
+          gl.uniformMatrix4fv(u.uModel, false, ballM);
+          if (u.uKind) gl.uniform1i(u.uKind, 1);
+          gl.drawArrays(gl.TRIANGLES, this.range.ball[0], this.range.ball[1]);
+          if (u.uKind) gl.uniform1i(u.uKind, 0);
+        }
+      };
+
+      gl.bindVertexArray(this.mesh.vao);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      const shadows = this.quality < 2;
+      if (shadows) {
+        const u = this.depth.u;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFB);
+        gl.viewport(0, 0, this.shW, this.shH);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.disable(gl.CULL_FACE);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(2, 4);
+        gl.useProgram(this.depth.pr);
+        gl.uniformMatrix4fv(u.uVP, false, this.svp);
+        gl.uniform1f(u.uMir, 1);
+        drawAll(u, false);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+
+      const u = this.main.u, light = luminance(T.bg1) > 0.6;
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.clearColor(0.016, 0.02, 0.047, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.BLEND);                          // 台の後ろの淡い光
+      gl.depthMask(false);
+      this.sprites([[SPRITE.glow, T.width / 2, T.height * 0.4, -260, T.height * 1.15, linear(mix(T.bg2, T.wallColor, 0.35)), 0.3]]);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(this.mesh.vao);
+      gl.useProgram(this.main.pr);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shTex);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.uniform1i(u.uShadow, 1); gl.uniform1i(u.uTex, 0);
+      gl.uniformMatrix4fv(u.uVP, false, this.vp);
+      gl.uniformMatrix4fv(u.uSVP, false, this.svp);
+      gl.uniform3fv(u.uEye, this.eye); gl.uniform3fv(u.uSun, SUN);
+      gl.uniform3f(u.uSunC, 0.82, 0.78, 0.72);
+      gl.uniform3f(u.uAmb, 0.36, 0.38, 0.46);
+      const sky = linear(mix(T.bg1, '#ffffff', 0.45)), gnd = linear(mix(T.bg2, '#000000', light ? 0.3 : 0.1));
+      gl.uniform3fv(u.uSky, sky); gl.uniform3fv(u.uGnd, gnd); gl.uniform3fv(u.uTint, linear(T.ballColor));
+      gl.uniform2f(u.uTable, T.width, T.height);
+      gl.uniform1f(u.uShOn, shadows ? 1 : 0); gl.uniform1f(u.uAlpha, 1); gl.uniform1i(u.uKind, 0);
+      gl.uniform1i(u.uLN, lamps.length);
+      if (lamps.length) {
+        const lp = new Float32Array(MAX_LAMPS * 4), lc = new Float32Array(MAX_LAMPS * 3);
+        lamps.forEach((l, i) => { lp.set([l.p[0], l.p[1], l.p[2], l.r], i * 4); lc.set(l.c.map((v) => v * l.k), i * 3); });
+        gl.uniform4fv(u.uLP, lp); gl.uniform3fv(u.uLC, lc);
+      }
+
+      gl.enable(gl.CULL_FACE);
+      const mirror = this.quality < 1;
+      if (mirror) {                                 // 盤面への映り込み：上下を逆にした部品を先に描き、盤面を重ねる
+        gl.frontFace(gl.CCW);
+        gl.uniform1f(u.uMir, -1);
+        drawAll(u, true);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+      }
+      gl.uniform1f(u.uMir, 1);
+      gl.frontFace(gl.CW);
+      gl.uniformMatrix4fv(u.uModel, false, I);
+      gl.uniform1i(u.uKind, 2);
+      gl.uniform1f(u.uAlpha, light ? 0.1 : 0.2);
+      if (mirror) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.SRC_ALPHA); }
+      gl.drawArrays(gl.TRIANGLES, this.range.floor[0], this.range.floor[1]);
+      gl.disable(gl.BLEND);
+      if (this.project(T.width / 2, -RAIL, this.railH + 118).y > -4) {   // 背板は、上が切れずに収まるときだけ立てる
+        gl.uniform1i(u.uKind, 3);
+        gl.bindTexture(gl.TEXTURE_2D, this.boardTex);
+        gl.drawArrays(gl.TRIANGLES, this.range.board[0], this.range.board[1]);
+        gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      }
+      gl.uniform1i(u.uKind, 0); gl.uniform1f(u.uAlpha, 1);
+      drawAll(u, false);
+
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      if (ballM && bz > R - 1) {                    // 部品の陰に隠れたボールも、うっすら見えるように
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthFunc(gl.GREATER);
+        gl.uniform1i(u.uKind, 4); gl.uniform1f(u.uAlpha, 0.42);
+        gl.uniform3fv(u.uTint, parseColor(T.ballColor).map((v) => v / 255));
+        gl.uniformMatrix4fv(u.uModel, false, ballM);
+        gl.drawArrays(gl.TRIANGLES, this.range.ball[0], this.range.ball[1]);
+        gl.depthFunc(gl.LEQUAL);
+      }
+      this.drawSprites(f, poses, st, ball, bz, R, dt, time);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    drawSprites(f, poses, st, ball, bz, R, dt, time) {
+      const T = this.T, list = [], put = (...v) => list.push(v);
+      const dim = luminance(T.bg1) > 0.6 ? 0.35 : 1;
+      this.items.forEach((it, i) => {
+        const o = it.o, s = st && st[o.id], p = poses[i];
+        if (o.type === 'deco') put(SPRITE.pool, o.x, o.y, 1, o.r * 2.3, linear(o.color), 0.42 * p.glow * dim);
+        else if (o.type === 'bumper') put(SPRITE.glow, o.x, o.y, 30, o.r * 2.1, linear(o.color), (0.16 + (s ? s.flash : 0) * 0.75) * dim);
+        else if (o.type === 'rollover' && s && (s.lit || s.flash > 0)) put(SPRITE.pool, o.x, o.y, 1.6, o.r * 2.2, linear(o.color), (s.lit ? 0.5 : 0.35 * s.flash) * dim);
+        else if ((o.type === 'target' || o.type === 'droptarget') && s && s.flash > 0) put(SPRITE.glow, (o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2, 18, 40, linear(o.color), 0.8 * s.flash);
+        else if (o.type === 'hole' && s && s.holding) put(SPRITE.glow, o.x, o.y, 6, o.r * 2.4, linear(o.color), 0.5);
+      });
+      const tr = f.trail, bc = linear(T.ballColor);
+      if (tr && ball) for (let i = 0; i < tr.length; i += 2) { const t = i / tr.length; put(SPRITE.glow, tr[i], tr[i + 1], R, R * (0.7 + 0.7 * t), bc, 0.16 * t * dim); }
+      for (let i = this.sparks.length - 1; i >= 0; i--) {
+        const s = this.sparks[i];
+        s.t += dt;
+        if (s.t >= s.life) { this.sparks.splice(i, 1); continue; }
+        s.vz -= 900 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z = Math.max(1.5, s.z + s.vz * dt);
+        const u = s.t / s.life;
+        if (s.k === SPRITE.ring) put(s.k, s.x, s.y, s.z, s.r * (1 + 1.5 * (1 - (1 - u) * (1 - u))), s.c, (1 - u) * 0.9);
+        else put(s.k, s.x, s.y, s.z, s.r * (1 - u * 0.6), s.c, 1);
+      }
+      this.sprites(list);
+    }
+
+    // list: [種類, x, y, z, 半径, 色, 濃さ] の列
+    sprites(list) {
+      const gl = this.gl, a = [];
+      if (!list.length) return;
+      for (const [k, x, y, z, r, c, al] of list) {
+        for (const [qx, qy] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) a.push(x, y, z, qx, qy, c[0], c[1], c[2], al, r, k);
+      }
+      gl.useProgram(this.sprite.pr);
+      gl.bindVertexArray(this.quads.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.quads.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STREAM_DRAW);
+      gl.uniformMatrix4fv(this.sprite.u.uVP, false, this.vp);
+      gl.uniform3fv(this.sprite.u.uR, this.ax.r); gl.uniform3fv(this.sprite.u.uU, this.ax.u);
+      gl.disable(gl.CULL_FACE);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLES, 0, a.length / 11);
+    }
+  }
+
+  // ================================================================
   //  物理シミュレーションとルール（DOMに依存しない）
   // ================================================================
   class Sim {
@@ -793,9 +1846,9 @@ function createPinballEngine() {
       this.emit = emit || function () {};
       this.R = clamp(this.T.ballSize, 6, 24);
       this.g = GRAVITY * this.T.gravity;
-      this.st = {};
+      this.st = Object.create(null);
       this.segs = []; this.circles = []; this.flippers = []; this.gates = [];
-      this.rollovers = []; this.holes = []; this.groups = {}; this.plunger = null;
+      this.rollovers = []; this.holes = []; this.groups = Object.create(null); this.plunger = null;
       this.input = { left: false, right: false, plunger: false };
       this.prevL = false; this.prevR = false;
       this.timers = [];
@@ -1091,7 +2144,7 @@ function createPinballEngine() {
           b.vy = Math.sin(a) * o.power;
           b.held = null;
           hs.holding = false; hs.cool = 0.5; hs.flash = 1;
-          this.emit('hit', { kind: 'kick' });
+          this.emit('hit', { kind: 'kick', o });
         }
         return;
       }
@@ -1122,7 +2175,7 @@ function createPinballEngine() {
           const s = this.st[o.id];
           s.flash = 1;
           this.addScore(o.score, o.x, o.y);
-          this.emit('hit', { kind: 'roll' });
+          this.emit('hit', { kind: 'roll', o });
           if (!s.lit && !this.tilted) { s.lit = true; this.checkGroup(o); }
         } else if (r.inside && d > o.r + this.R) r.inside = false;
       }
@@ -1134,7 +2187,7 @@ function createPinballEngine() {
           b.vx = b.vy = 0;
           s.holding = true;
           this.addScore(o.score, o.x, o.y);
-          this.emit('hit', { kind: 'hole' });
+          this.emit('hit', { kind: 'hole', o });
           break;
         }
       }
@@ -1204,7 +2257,7 @@ function createPinballEngine() {
       const o = s.o, st = this.st[o.id];
       switch (s.role) {
         case 'wall':
-          if (v > 260) this.emit('hit', { kind: 'wall', v });
+          if (v > 260) this.emit('hit', { kind: 'wall', v, o });
           break;
         case 'sling':
           if (v > 50 && st.cool <= 0 && !this.tilted && t > 0.06 && t < 0.94) {
@@ -1212,14 +2265,14 @@ function createPinballEngine() {
             if (vn < o.power) { b.vx += nx * (o.power - vn); b.vy += ny * (o.power - vn); }
             st.flash = 1; st.cool = 0.12;
             this.addScore(o.score, (o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2);
-            this.emit('hit', { kind: 'sling' });
+            this.emit('hit', { kind: 'sling', o });
           }
           break;
         case 'target':
           if (v > 30 && st.cool <= 0 && !this.tilted) {
             st.cool = 0.25; st.flash = 1;
             this.addScore(o.score, (o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2);
-            this.emit('hit', { kind: 'target' });
+            this.emit('hit', { kind: 'target', o });
             if (!st.lit) { st.lit = true; this.checkGroup(o); }
           }
           break;
@@ -1227,7 +2280,7 @@ function createPinballEngine() {
           if (v > 30 && !this.tilted) {
             st.down = true; st.flash = 1;
             this.addScore(o.score, (o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2);
-            this.emit('hit', { kind: 'drop' });
+            this.emit('hit', { kind: 'drop', o });
             this.checkGroup(o);
           }
           break;
@@ -1244,10 +2297,10 @@ function createPinballEngine() {
           if (vn < o.power) { b.vx += this.nx * (o.power - vn); b.vy += this.ny * (o.power - vn); }
           st.flash = 1; st.cool = 0.06;
           this.addScore(o.score, o.x, o.y);
-          this.emit('hit', { kind: 'bumper' });
+          this.emit('hit', { kind: 'bumper', o });
         }
       } else if (v > 150) {
-        this.emit('hit', { kind: 'post', v });
+        this.emit('hit', { kind: 'post', v, o });
       }
     }
 
@@ -1420,6 +2473,7 @@ function createPinballEngine() {
     '.pb-btn[hidden]{display:none}',
     '.pb-stage{position:relative;flex:1;min-height:0;min-width:0}',
     '.pb-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}',
+    '.pb-canvas[hidden]{display:none}',
     '.pb-zone{position:absolute;bottom:0;top:50%;width:50%;display:flex;align-items:flex-end;justify-content:center;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 22px);pointer-events:none;opacity:0;transition:opacity .6s}',
     '.pb-zone span{font-size:13px;font-weight:800;padding:7px 14px;border-radius:999px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);white-space:nowrap}',
     '.pb-zone-l{left:0;background:linear-gradient(0deg,rgba(77,232,255,.18),rgba(77,232,255,0));border-right:1px dashed rgba(255,255,255,.18)}',
@@ -1496,7 +2550,8 @@ function createPinballEngine() {
       '</div>' +
     '</div>' +
     '<div class="pb-stage">' +
-      '<canvas class="pb-canvas"></canvas>' +
+      '<canvas class="pb-canvas pb-gl" hidden></canvas>' +
+      '<canvas class="pb-canvas pb-2d"></canvas>' +
       '<div class="pb-zone pb-zone-l"><span>' + S.zoneL + '</span></div>' +
       '<div class="pb-zone pb-zone-r"><span>' + S.zoneR + '</span></div>' +
       '<div class="pb-launch">' + S.launch + '</div>' +
@@ -1529,8 +2584,8 @@ function createPinballEngine() {
 
   // キー（e.code）→ 動作 の表。同じキーが2つの動作にあれば、先に書いた動作を使う
   function buildKeymap(T) {
-    const map = {};
-    for (const a of KEY_ACTIONS) for (const c of keyList(T, a.field)) if (!map[c] && !RESERVED_KEYS[c]) map[c] = a;
+    const map = Object.create(null);
+    for (const a of KEY_ACTIONS) for (const c of keyList(T, a.field)) if (!map[c] && !has(RESERVED_KEYS, c)) map[c] = a;
     return map;
   }
 
@@ -1543,7 +2598,7 @@ function createPinballEngine() {
     ControlLeft: ['左Ctrl', 'L-Ctrl'], ControlRight: ['右Ctrl', 'R-Ctrl'], AltLeft: ['左Alt', 'L-Alt'], AltRight: ['右Alt', 'R-Alt'],
   };
   function keyLabel(code, lang) {
-    const n = KEY_NAMES[code];
+    const n = has(KEY_NAMES, code) ? KEY_NAMES[code] : null;
     if (n) return Array.isArray(n) ? n[lang === 'en' ? 1 : 0] : n;
     const m = /^(?:Key|Digit)(.)$/.exec(code) || /^Numpad(.+)$/.exec(code);
     if (m) return code.indexOf('Numpad') === 0 ? 'Num' + m[1] : m[1];
@@ -1570,8 +2625,10 @@ function createPinballEngine() {
         warn: $('.pb-warn'), tilt: $('.pb-tilt'),
       };
       this.shakeT = 1; this.shakeX = 0; this.shakeY = 0;
-      this.canvas = $('.pb-canvas');
+      this.canvas = $('.pb-2d');
       this.ctx = this.canvas.getContext('2d');
+      this.view = this.T.view === '3d' ? this.open3D($('.pb-gl')) : null;
+      try { this.calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { this.calm = false; }
       this.staticLayer = document.createElement('canvas');
       this.audio = makeAudio(storeGet('pinball-sound') !== 'off');
       this.el.snd.classList.toggle('off', !this.audio.enabled);
@@ -1597,6 +2654,20 @@ function createPinballEngine() {
       if (this.opts.autostart) this.start();
     }
 
+    // 立体表示の準備。WebGL2 が使えなければ null（平面表示で遊べる）
+    open3D(canvas) {
+      if (!canUse3D()) return null;
+      try {
+        const v = new View3D(canvas);
+        v.setProject(this.project);
+        canvas.hidden = false;
+        return v;
+      } catch (e) {
+        try { console.warn('3D view is not available:', e.message); } catch (err) { /* 無視 */ }
+        return null;
+      }
+    }
+
     // ---------------------------------------------------------- 入力
     bind() {
       const root = this.root, el = this.el;
@@ -1605,12 +2676,20 @@ function createPinballEngine() {
       window.addEventListener('pointerup', (e) => this.onPointerUp(e));
       window.addEventListener('pointercancel', (e) => this.onPointerUp(e));
       root.addEventListener('contextmenu', (e) => e.preventDefault());
-      root.addEventListener('touchstart', (e) => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
+      root.addEventListener('touchstart', (e) => { if (e.cancelable && !e.target.closest('button')) e.preventDefault(); }, { passive: false });
       root.addEventListener('touchend', () => this.audio.unlock());
-      ['touchmove', 'gesturestart', 'dblclick'].forEach((t) => root.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+      ['touchmove', 'gesturestart', 'dblclick'].forEach((t) => root.addEventListener(t, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }));
       window.addEventListener('keydown', (e) => this.onKey(e, true));
       window.addEventListener('keyup', (e) => this.onKey(e, false));
       window.addEventListener('blur', () => this.releaseAll());
+      // エディタのテストプレイ中だけ、エディタ（親ウィンドウ）が受け取ったキー入力を引き受ける
+      if (this.opts.testPlay) {
+        window.addEventListener('message', (e) => {
+          const d = e.data;
+          if (e.source !== window.parent || !d || d.type !== 'pinball-key' || typeof d.code !== 'string') return;
+          this.onKey({ code: d.code, repeat: !!d.repeat, target: null, preventDefault() {} }, !!d.down);
+        });
+      }
       document.addEventListener('visibilitychange', () => { if (document.hidden) { this.releaseAll(); this.pause(); } });
       window.addEventListener('resize', () => this.resize());
       if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(el.stage);
@@ -1732,7 +2811,7 @@ function createPinballEngine() {
       if (down && !e.repeat) {
         this.audio.unlock();
         if (a && a.dir && this.mode === 'play') { this.nudge(a.dir[0], a.dir[1]); return; }
-        if (c === 'Escape' && this.opts.embedded) { try { window.parent.postMessage({ type: 'pinball-exit' }, '*'); } catch (err) { /* 親がいない */ } return; }
+        if (c === 'Escape' && this.opts.testPlay) { window.parent.postMessage({ type: 'pinball-exit' }, '*'); return; }
         if (c === 'Escape' || c === 'KeyP') { if (this.mode === 'paused') this.resume(); else this.pause(); return; }
         if (this.mode === 'title' && (isL || isR || isP)) { this.start(); return; }
         if (this.mode === 'over' && isP && performance.now() - this.overAt > 900) { this.start(); return; }
@@ -1865,6 +2944,7 @@ function createPinballEngine() {
         case 'score': this.popups.push({ x: d.x, y: d.y, text: '+' + fmt(d.v), life: 1 }); break;
         case 'hit':
           a.play(d.kind, d.v);
+          if (this.view) this.hitEffect(d);
           if (d.kind === 'bumper' || d.kind === 'sling') vibrate(12);
           break;
         case 'flip': a.play('flip'); break;
@@ -1885,6 +2965,18 @@ function createPinballEngine() {
       }
     }
 
+    // 立体表示の火花と衝撃波。強い当たりほど派手に、すぐ消えるように
+    hitEffect(d) {
+      const b = this.sim.ball, o = d.o, v = this.view;
+      if (!b || !o) return;
+      const x = b.x - this.sim.nx * this.sim.R, y = b.y - this.sim.ny * this.sim.R, c = o.color || this.T.wallColor;
+      if (d.kind === 'bumper') { v.wave(o.x, o.y, o.r * 1.05, c); v.burst(x, y, c, 9, 330); }
+      else if (d.kind === 'sling') v.burst(x, y, c, 7, 300);
+      else if (d.kind === 'target' || d.kind === 'drop') v.burst(x, y, c, 8, 240);
+      else if (d.kind === 'kick') { v.wave(o.x, o.y, o.r * 1.1, c); v.burst(o.x, o.y, c, 6, 220); }
+      else if (d.kind === 'wall' && d.v > 1100) v.burst(x, y, c, 3, 180);
+    }
+
     // ---------------------------------------------------------- 描画
     resize() {
       const r = this.el.stage.getBoundingClientRect();
@@ -1901,7 +2993,8 @@ function createPinballEngine() {
       this.scale = Math.min((cw - pad * 2) / W, (ch - pad * 2) / H);
       this.ox = (cw - W * this.scale) / 2;
       this.oy = (ch - H * this.scale) / 2;
-      this.renderStatic();
+      if (this.view) this.view.setSize(cw, ch, dpr);
+      else this.renderStatic();
     }
 
     renderStatic() {
@@ -1961,7 +3054,79 @@ function createPinballEngine() {
       });
     }
 
+    // 立体表示の1コマ。得点の文字と発射ゲージは、上に重ねた平面のキャンバスに描く
+    draw3D(dt) {
+      const s = this.sim, v = this.view, b = this.mode !== 'title' ? s.ball : null, ctx = this.ctx;
+      this.shakeT += dt;
+      const amp = 9 * Math.max(0, 1 - this.shakeT / 0.25);
+      if (b) { this.trail.push(b.x, b.y); if (this.trail.length > 16) this.trail.splice(0, 2); } else this.trail.length = 0;
+      v.render({ st: s.st, time: this.time, dt, ball: b, trail: this.trail, R: s.R, follow: this.T.camFollow && !this.calm, shake: [this.shakeX * amp, this.shakeY * amp] });
+      this.watchSpeed();
+      if (!this.view) return;
+
+      const p = s.plunger, busy = this.popups.length > 0 || !!(p && p.charge > 0);
+      if (!v.vp || (!busy && !this.inked)) return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      this.inked = busy;
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      const gx = p ? p.x : 0, gy = p ? p.y : 0, q = v.project(gx, gy, 0), k = Math.max(0.35, Math.abs(v.project(gx + 100, gy, 0).x - q.x) / 100);
+      if (p && p.charge > 0) this.drawGauge(ctx, q.x - 34 * k, q.y, k, p.charge);
+      this.drawPopups(ctx, dt, k, (pp, up) => v.project(pp.x, pp.y, 34 + up));
+    }
+
+    // 動きが重い端末では、映り込み → 影 の順に省いて滑らかさを優先する。それでも重ければ平面表示に切り替える
+    watchSpeed() {
+      const now = performance.now(), gap = now - (this.slowLast || 0);
+      this.slowLast = now;
+      if (this.mode !== 'play' || gap > 1000) { this.slowT = this.slowN = 0; return; }     // 別のタブを見ていた間などは数えない
+      this.slowT = (this.slowT || 0) + gap; this.slowN = (this.slowN || 0) + 1;
+      if (this.slowT < 1500) return;
+      const fps = this.slowN / this.slowT * 1000, v = this.view;
+      this.slowT = this.slowN = 0;
+      if (v.quality < 2 && fps < 46) { v.quality++; v.setSize(this.cw, this.ch, this.dpr); }
+      else if (v.quality === 2 && fps < 24) {
+        this.view = null;
+        this.root.querySelector('.pb-gl').hidden = true;
+        v.dispose();
+        this.renderStatic();
+      }
+    }
+
+    drawGauge(ctx, x, bottom, k, charge) {
+      const h = 90 * k, y = bottom - h, w = 8 * k;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(x - 2 * k, y - 2 * k, w + 4 * k, h + 4 * k);
+      const g = ctx.createLinearGradient(0, bottom, 0, y);
+      g.addColorStop(0, '#36e0ff'); g.addColorStop(0.6, '#ffd23f'); g.addColorStop(1, '#ff3d81');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y + h * (1 - charge), w, h * charge);
+    }
+
+    // 得点ポップアップ。at(点, 上がった量) が描く位置を返す
+    drawPopups(ctx, dt, k, at) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 ' + Math.max(12, 17 * k) + 'px ' + FONT;
+      ctx.lineWidth = 4 * Math.max(0.7, k);
+      ctx.lineJoin = 'round';
+      for (let i = this.popups.length - 1; i >= 0; i--) {
+        const pp = this.popups[i];
+        pp.life -= dt * 1.4;
+        if (pp.life <= 0) { this.popups.splice(i, 1); continue; }
+        const q = at(pp, (1 - pp.life) * 34);
+        ctx.globalAlpha = Math.min(1, pp.life * 2);
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+        ctx.strokeText(pp.text, q.x, q.y);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(pp.text, q.x, q.y);
+      }
+      ctx.globalAlpha = 1;
+      if (this.popups.length > 30) this.popups.splice(0, this.popups.length - 30);
+    }
+
     draw(dt) {
+      if (this.view) { this.draw3D(dt); return; }
       const ctx = this.ctx, k = this.scale * this.dpr, s = this.sim;
       // 台を揺らしたときの画面の揺れ
       this.shakeT += dt;
@@ -1979,15 +3144,7 @@ function createPinballEngine() {
 
       // 発射パワーのゲージ
       const p = s.plunger;
-      if (p && p.charge > 0) {
-        const h = 90, x = p.x - 34, y = p.y - h;
-        ctx.fillStyle = 'rgba(0,0,0,0.55)';
-        ctx.fillRect(x - 2, y - 2, 12, h + 4);
-        const g = ctx.createLinearGradient(0, p.y, 0, y);
-        g.addColorStop(0, '#36e0ff'); g.addColorStop(0.6, '#ffd23f'); g.addColorStop(1, '#ff3d81');
-        ctx.fillStyle = g;
-        ctx.fillRect(x, y + h * (1 - p.charge), 8, h * p.charge);
-      }
+      if (p && p.charge > 0) this.drawGauge(ctx, p.x - 34, p.y, 1, p.charge);
 
       // ボールと残像
       const b = s.ball, R = s.R;
@@ -2005,25 +3162,7 @@ function createPinballEngine() {
         this.trail.length = 0;
       }
 
-      // 得点ポップアップ
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = '900 17px ' + FONT;
-      ctx.lineWidth = 4;
-      ctx.lineJoin = 'round';
-      for (let i = this.popups.length - 1; i >= 0; i--) {
-        const pp = this.popups[i];
-        pp.life -= dt * 1.4;
-        if (pp.life <= 0) { this.popups.splice(i, 1); continue; }
-        const y = pp.y - (1 - pp.life) * 34;
-        ctx.globalAlpha = Math.min(1, pp.life * 2);
-        ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-        ctx.strokeText(pp.text, pp.x, y);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(pp.text, pp.x, y);
-      }
-      ctx.globalAlpha = 1;
-      if (this.popups.length > 30) this.popups.splice(0, this.popups.length - 30);
+      this.drawPopups(ctx, dt, 1, (q, up) => ({ x: q.x, y: q.y - up }));
       ctx.restore();
     }
   }
@@ -2039,17 +3178,23 @@ function createPinballEngine() {
   // ================================================================
   //  HTML書き出し
   // ================================================================
+  const GAME_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
   function buildStandaloneHTML(project, engineSource, opts) {
     opts = opts || {};
     const p = normalizeProject(project);
     const json = JSON.stringify(p).replace(/</g, '\\u003c');
     // lang はテストプレイ用（テーブルの言語が「自動」のとき、エディタの表示言語に合わせる）
-    const bootOpts = JSON.stringify(opts.lang ? { autostart: !!opts.autostart, lang: opts.lang } : { autostart: !!opts.autostart });
+    const bo = { autostart: !!opts.autostart };
+    if (opts.lang === 'ja' || opts.lang === 'en') bo.lang = opts.lang;
+    if (opts.testPlay) bo.testPlay = true;
+    const bootOpts = JSON.stringify(bo);
     const close = '<\/script>';
     return '<!DOCTYPE html>\n' +
       // '<' + '!--' と分けて書く（この関数の文字列がscriptに埋め込まれても安全なように）
       '<' + '!-- Made with Pinball Maker. Game engine: Copyright (c) 2026 FUJIYAMA2236, MIT License (full text in the script below). --' + '>\n' +
       '<html lang="' + (p.table.lang === 'ja' ? 'ja' : 'en') + '">\n<head>\n<meta charset="utf-8">\n' +
+      // このゲームは外部と一切通信しない（万一おかしなデータが混ざっても、外へ送ったり外から読み込んだりできない）
+      '<meta http-equiv="Content-Security-Policy" content="' + GAME_CSP + '">\n' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n' +
       '<meta name="theme-color" content="#0e1028">\n' +
       '<meta name="mobile-web-app-capable" content="yes">\n' +
@@ -2076,7 +3221,7 @@ function createPinballEngine() {
     normalizeProject, newId, clamp, bezierPts, flipperGeom, flipperButton, slingNormal, gateNormal, segDist, centerOf,
     drawScene, drawObject, drawBackground, drawBall, rgba, mix, getImage, bgPlacement, frameMask,
     KEY_ACTIONS, RESERVED_KEYS, keyLabel,
-    Sim, Game, boot, buildStandaloneHTML, extractProjectFromHTML,
+    Sim, Game, View3D, canUse3D, isImageData, boot, buildStandaloneHTML, extractProjectFromHTML,
   };
 }
 

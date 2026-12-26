@@ -4,6 +4,7 @@
 
 ブラウザだけで **自分だけのピンボールゲーム** を作って、**1つのHTMLファイル** として書き出せるツールです。
 書き出したゲームはスマホでもPCでも、ファイルを開くだけで遊べます。インストールもサーバーも不要です。
+見た目は **立体（3D）** と **平面（2D）** から選べます。
 
 Copyright © 2026 FUJIYAMA2236 — [MIT License](LICENSE)
 
@@ -14,11 +15,12 @@ Copyright © 2026 FUJIYAMA2236 — [MIT License](LICENSE)
 
 ## はじめかた
 
-1. `index.html` をダブルクリック（Chrome / Edge / Safari / Firefox）
+1. `index.html` をダブルクリック（Chrome / Edge / Safari / Firefox）。本体の `public/index.html` が開きます
 2. 最初に出てくる画面で **ひな形** を選ぶ
 3. 左の「パーツ」をテーブルへドラッグして置く・消す・動かす
 4. **▶ テストプレイ** ですぐ遊んで確認
-5. **HTML書き出し** で完成！
+5. **外観** で見た目（立体・平面、カメラの傾きなど）を確かめる
+6. **HTML書き出し** で完成！
 
 作品はブラウザに自動保存されます。別のPCへ持っていくときは「保存」で `.pinball.json` ファイルにしてください。
 
@@ -26,9 +28,9 @@ Copyright © 2026 FUJIYAMA2236 — [MIT License](LICENSE)
 
 | ファイル | 内容 |
 |---|---|
-| `samples/galaxy-drive.html` | 完成版サンプルゲーム。ダブルクリックでそのまま遊べます |
-| `samples/galaxy-drive.pinball.json` | 上のゲームのプロジェクト。エディタの「開く」で読み込んで改造できます |
-| `samples/standard.html` / `.pinball.json` | ひな形「スタンダード」をそのまま書き出したもの |
+| `public/samples/galaxy-drive.html` | 完成版サンプルゲーム。ダブルクリックでそのまま遊べます |
+| `public/samples/galaxy-drive.pinball.json` | 上のゲームのプロジェクト。エディタの「開く」で読み込んで改造できます |
+| `public/samples/standard.html` / `.pinball.json` | ひな形「スタンダード」をそのまま書き出したもの |
 
 エディタの「新規」からも同じサンプル（サンプル：GALAXY DRIVE）を選べます。
 
@@ -47,6 +49,8 @@ Copyright © 2026 FUJIYAMA2236 — [MIT License](LICENSE)
 | 重なったパーツを選ぶ | 同じ場所をもう一度クリック |
 | メニュー | 右クリック（タッチなら長押し） |
 | 拡大縮小・移動 | ホイール／2本指ピンチ、`Space`+ドラッグ・右ドラッグ |
+| 編集 / 外観の切り替え | テーブルの下のボタン、または `V` |
+| 外観（立体）で視点を回す | 何もない所をドラッグ（ホイールで拡大縮小、`Space`+ドラッグで移動） |
 | 削除・複製 | `Delete`、`Ctrl+D` |
 | 元に戻す・やり直し | `Ctrl+Z`、`Ctrl+Y` |
 | コピー・貼り付け | `Ctrl+C`、`Ctrl+V` |
@@ -73,6 +77,17 @@ Copyright © 2026 FUJIYAMA2236 — [MIT License](LICENSE)
 
 テーブル全体の設定では、テーマ（ワンタッチ配色）、背景の模様、ボールの数、ボールセーブ（発射直後に落ちたら1回戻る。初期設定は2秒）、重力、ボールの大きさ、パソコンのキー設定、ゲーム画面の言語を変えられます。
 右パネルの「チェック」に、発射台やフリッパーがない等の注意が表示されます。
+
+### 見た目（立体・平面）
+
+テーブルの下の「外観」を押すと、書き出したゲームと同じ見た目で確認できます。外観のままパーツを選んだり、動かしたりもできます。
+
+- **ゲームの見た目**：立体（3D）/ 平面（2D）。ボールの動きや得点はどちらも同じです
+- **カメラの傾き**：0 で真上から、大きくするほど手前から低く見た感じになります。縦長の画面（スマホ）では、台が小さくならないよう自動で少し控えめになります
+- **部品の高さ**：台全体の高さの倍率。壁・カーブ壁・ポスト・バンパー・スリングは、パーツごとの「高さ」でも変えられます（見た目だけで、当たり方は変わりません）
+- **ボールに合わせて視点を少し動かす**：奥行きを感じやすくする演出。端末で「視差効果を減らす」を設定している人には自動で止まります
+- 以前のバージョンで作った作品は、平面のまま開きます。「立体（3D）」に切り替えるだけで立体になります
+- 立体表示には WebGL2 を使います。使えない端末や、動きが重い端末では、画質を下げるか平面表示に自動で切り替わります
 
 ### 背景画像
 
@@ -115,6 +130,12 @@ PCのキーは上の表が初期設定です。エディタのテーブル設定
 - ファイルを直接スマホに送り、ブラウザで開いても遊べます
 - 書き出したHTMLはエディタの「開く」で読み込めるので、あとから再編集もできます
 
+## 安全のためのしくみ
+
+- エディタも書き出したゲームも、作品や操作の内容を外部へ送りません。書き出したHTMLは、ブラウザの機能（Content Security Policy）で外部との通信そのものを禁止しています
+- 開いた作品ファイルは、中身を1項目ずつ確かめてから読み込みます（知らない項目は捨てる・数値は範囲に収める・画像は埋め込みの画像データだけ）
+- テストプレイは、エディタから切り離された枠の中で動きます
+
 ## ライセンス・権利
 
 - **著作権**：Copyright © 2026 FUJIYAMA2236
@@ -131,20 +152,23 @@ PCのキーは上の表が初期設定です。エディタのテーブル設定
 ## ファイル構成
 
 ```
-index.html              エディタ本体（これを開く）
-css/editor.css          エディタの見た目
-js/engine.js            ゲームエンジン（物理演算・描画・タッチ操作・効果音）
-js/editor.js            エディタ（パーツ配置・ハンドル・設定パネル・書き出し）
-js/templates.js         ひな形とサンプルのデータ
-samples/                サンプルゲームとプロジェクト
-tools/build-samples.js  samples/ を作り直す（node tools/build-samples.js）
-tools/build-single.js   エディタ一式を1つのHTMLにまとめる（node tools/build-single.js → dist/pinball-maker.html）
-LICENSE                 MITライセンス（Copyright © 2026 FUJIYAMA2236）
-THIRD-PARTY-NOTICES.md  外部ライブラリ・素材についての表記（同梱なし）
-README.en.md            英語版 README
+index.html               本体（public/index.html）への案内。これを開けば本体が開く
+public/                  ツール一式（Webに置くのはこのフォルダの中身だけ）
+  index.html             エディタ本体
+  css/editor.css         エディタの見た目
+  js/engine.js           ゲームエンジン（物理演算・立体/平面の描画・タッチ操作・効果音）
+  js/editor.js           エディタ（パーツ配置・外観の確認・設定パネル・書き出し）
+  js/templates.js        ひな形とサンプルのデータ
+  samples/               サンプルゲームとプロジェクト
+  404.html, _headers     Webに置いたときの「ページが見つかりません」画面と、セキュリティ用のヘッダー
+tools/build-samples.js   public/samples/ を作り直す（node tools/build-samples.js）
+tools/build-single.js    エディタ一式を1つのHTMLにまとめる（node tools/build-single.js → dist/pinball-maker.html）
+LICENSE                  MITライセンス（Copyright © 2026 FUJIYAMA2236）
+THIRD-PARTY-NOTICES.md   外部ライブラリ・素材についての表記（同梱なし）
+README.en.md             英語版 README
 ```
 
-書き出しHTMLには `js/engine.js` のエンジン関数と、テーブルのデータ（JSON）がそのまま埋め込まれます。
+書き出しHTMLには `public/js/engine.js` のエンジン関数と、テーブルのデータ（JSON）がそのまま埋め込まれます。
 外部ファイルや通信は使わないので、オフラインでも動きます。
 
 ## プロジェクトファイル（.pinball.json）の形
@@ -157,13 +181,14 @@ README.en.md            英語版 README
   "table": { "width": 560, "height": 1000, "mirrorX": 260, "balls": 3,
              "bgImage": "data:image/jpeg;base64,...", "bgFit": "cover", "bgAlpha": 0.8,
              "bgArea": "frame", "bgZoom": 1, "bgX": 0, "bgY": 0, "bgBase": "",
+             "view": "3d", "camTilt": 36, "camFollow": true, "relief": 1,
              "nudge": true, "shake": true, "tilt": true, "tiltWarnings": 2, "lang": "auto",
              "keysLeft": "KeyZ ArrowLeft ShiftLeft", "keysNudgeL": "KeyX", "...": "..." },
   "objects": [
-    { "id": "o1", "type": "bumper", "x": 200, "y": 232, "r": 28, "color": "#ff3d81", "score": 100, "power": 620 },
-    { "id": "o2", "type": "wall", "x1": 8, "y1": 190, "x2": 8, "y2": 1000, "thick": 5, "color": "", "bounce": 0.45 }
+    { "id": "o1", "type": "bumper", "x": 200, "y": 232, "r": 28, "color": "#ff3d81", "score": 100, "power": 620, "tall": 1 },
+    { "id": "o2", "type": "wall", "x1": 8, "y1": 190, "x2": 8, "y2": 1000, "thick": 5, "color": "", "bounce": 0.45, "tall": 1 }
   ]
 }
 ```
 
-座標はテーブル左上が (0, 0)、下に行くほど y が大きくなります。足りない項目は自動で初期値が入ります。
+座標はテーブル左上が (0, 0)、下に行くほど y が大きくなります。足りない項目は自動で初期値が入り、範囲を外れた数値は範囲内に直されます。
