@@ -16,23 +16,32 @@
   const DEVICE_KEY = 'pinball-maker:device';
   const GRID = 10;
   const DEG = Math.PI / 180;
-  const ACCENT = '#36e0ff';
+  const ACCENT = '#ffc531';
   const COORD_KEYS = [['x', 'y'], ['x1', 'y1'], ['x2', 'y2'], ['x3', 'y3'], ['cx', 'cy']];
 
   const SWATCHES = ['#ff3d81', '#ff8a3d', '#ffd23f', '#7dff6a', '#36e0ff', '#4d7cff', '#b07bff', '#ff7ab8', '#ffffff', '#c0c6d8', '#5a6080'];
   const BG_SWATCHES = ['#0a0f2e', '#1d0b3d', '#050a24', '#2a0a3d', '#06231a', '#021b33', '#05445e', '#141414', '#3b0f2f', '#ffe3f1', '#d9f0ff'];
 
   // ================================================================
-  //  言語（日本語 / English）
+  //  言語（日本語 / English / 简体中文 / 繁體中文）
   // ================================================================
   const LANG_KEY = 'pinball-maker:lang';
+  const LANGS = { ja: '日本語', en: 'English', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文' };
   let lang = (function () {
-    try { const v = localStorage.getItem(LANG_KEY); if (v === 'ja' || v === 'en') return v; } catch (e) { /* 無視 */ }
-    return /^ja\b/i.test(navigator.language || '') ? 'ja' : 'en';
+    try { const v = localStorage.getItem(LANG_KEY); if (LANGS[v]) return v; } catch (e) { /* 無視 */ }
+    return E.matchLang(navigator.language);
   })();
-  const L = (ja, en) => (lang === 'en' ? en : ja);     // その場で表示する文字列
+  // 中国語は i18n-zh.js の対訳表から引く（見出しは日本語の文）。表になければ英語で出す
+  const ZH = window.PINBALL_ZH || {};
+  const say = (ja, en) => {
+    if (lang === 'ja') return ja;
+    const zh = lang !== 'en' && Object.prototype.hasOwnProperty.call(ZH, ja) ? ZH[ja] : null;
+    return zh ? zh[lang === 'zh-Hant' ? 1 : 0] : en;
+  };
+  // その場で表示する文字列。文の中の {name} は v.name に置き換わる
+  const L = (ja, en, v) => { const s = say(ja, en); return v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)) : s; };
   const P2 = (ja, en) => ({ ja, en });                 // あとで表示する文字列（パーツ定義など）
-  const tr = (v) => (v && typeof v === 'object' ? v[lang] : v);
+  const tr = (v) => (v && typeof v === 'object' ? say(v.ja, v.en) : v);
 
   const THEMES = [
     { name: P2('ネオン', 'Neon'), bg1: '#0a0f2e', bg2: '#1d0b3d', wallColor: '#4de8ff', ballColor: '#eef2ff', pattern: 'stars' },
@@ -52,10 +61,10 @@
     'undo.t': P2('元に戻す（Ctrl+Z）', 'Undo (Ctrl+Z)'), 'redo.t': P2('やり直し（Ctrl+Y）', 'Redo (Ctrl+Y)'),
     'title.t': P2('ゲームのタイトル（タイトル画面に表示されます）', 'Game title (shown on the title screen)'),
     'help.t': P2('使い方・ライセンス', 'How to use / License'),
-    lang: P2('English', '日本語'), 'lang.t': P2('Switch to English', '日本語に切り替え'),
+    'lang.t': P2('表示する言語', 'Language'), 'close.t': P2('閉じる', 'Close'),
     play: P2('テストプレイ', 'Test play'), 'play.t': P2('テストプレイ（Ctrl+Enter）', 'Test play (Ctrl+Enter)'),
     'export': P2('HTML書き出し', 'Export HTML'), 'export.t': P2('遊べるHTMLファイルとして書き出す', 'Export as a playable HTML file'),
-    parts: P2('パーツ', 'PARTS'),
+    parts: P2('パーツ', 'Parts'),
     'parts.hint': P2('ドラッグしてテーブルに置く<br>クリックで真ん中に追加', 'Drag onto the table<br>or click to add in the middle'),
     'zoomOut.t': P2('縮小', 'Zoom out'), 'zoomIn.t': P2('拡大', 'Zoom in'),
     fit: P2('全体', 'Fit'), 'fit.t': P2('全体を表示', 'Show the whole table'),
@@ -80,7 +89,11 @@
     document.title = tr(UI.app);
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = tr(UI[el.dataset.i18n]); });
     document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = tr(UI[el.dataset.i18nHtml]); });
-    document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = tr(UI[el.dataset.i18nTitle]); });
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+      el.title = tr(UI[el.dataset.i18nTitle]);
+      if (!el.dataset.i18n) el.setAttribute('aria-label', el.title);
+    });
+    $('#btnLang').value = lang;
   }
 
   // ================================================================
@@ -1117,7 +1130,7 @@
   function setStatus(html) {
     if (statusEl._html === html) return;
     statusEl._html = html;
-    statusEl.innerHTML = html;
+    statusEl.innerHTML = html.split(/ ?[・·] /).map((s) => '<span>' + s + '</span>').join('');
   }
   function defaultStatus() {
     if (bgEdit) {
@@ -1131,9 +1144,9 @@
         : L('<b>外観の確認（平面）</b>：書き出したゲームと同じ見た目です ・ V で編集に戻る', '<b>Look preview (flat)</b>: this is how the exported game looks · V to go back');
     }
     if (sel.size) {
-      const name = sel.size === 1 ? partName(selected()[0]) : sel.size + L('個のパーツ', ' parts');
-      return L('<b>' + name + '</b>を選択中 ・ ドラッグで移動（Shift で縦・横だけ）・ Delete で削除 ・ Ctrl+D で複製 ・ M で左右反転コピー ・ 矢印キーで微調整',
-        '<b>' + name + '</b> selected · drag to move (Shift: straight only) · Delete to remove · Ctrl+D to duplicate · M to mirror-copy · arrow keys to nudge');
+      const name = sel.size === 1 ? partName(selected()[0]) : L('{n}個のパーツ', '{n} parts', { n: sel.size });
+      return L('<b>{name}</b>を選択中 ・ ドラッグで移動（Shift で縦・横だけ） ・ Delete で削除 ・ Ctrl+D で複製 ・ M で左右反転コピー ・ 矢印キーで微調整',
+        '<b>{name}</b> selected · drag to move (Shift: straight only) · Delete to remove · Ctrl+D to duplicate · M to mirror-copy · arrow keys to nudge', { name });
     }
     return L('左の<b>パーツ</b>をテーブルへドラッグして置こう ・ 空いている所をドラッグで範囲選択 ・ ホイールで拡大縮小 ・ <b>テストプレイ</b>ですぐ遊べます',
       'Drag <b>parts</b> from the left onto the table · drag on empty space to box-select · wheel to zoom · try it with <b>Test play</b>');
@@ -1145,14 +1158,18 @@
   function buildPalette() {
     const box = $('#parts');
     box.innerHTML = '';
-    let cat = null;
+    let cat = null, tray = null;
     for (const def of PARTS) {
-      if (def.cat !== cat) { cat = def.cat; box.append(h('div', { class: 'part-cat', text: tr(cat) })); }
+      if (def.cat !== cat) {
+        cat = def.cat;
+        tray = h('div', { class: 'tray' });
+        box.append(h('div', { class: 'part-cat', text: tr(cat) }), tray);
+      }
       const cv = h('canvas');
       renderIcon(cv, iconObject(def), 52);
       const btn = h('button', { class: 'part', type: 'button', title: tr(def.full || def.name) + '\n' + tr(def.desc) }, cv, h('span', { text: tr(def.name) }));
       attachPaletteDrag(btn, def, cv);
-      box.append(btn);
+      tray.append(btn);
     }
   }
 
@@ -1183,7 +1200,7 @@
       } else ghost = null;
       pd.el.classList.toggle('over', inside);
       const nm = tr(def.full || def.name);
-      setStatus(inside ? L('ここで指を離すと<b>' + nm + '</b>を置きます', 'Release here to place the <b>' + nm + '</b>')
+      setStatus(inside ? L('ここで指を離すと<b>{name}</b>を置きます', 'Release here to place the <b>{name}</b>', { name: nm })
         : L('テーブルの上まで運んでください', 'Bring it over the table'));
       requestRender();
     });
@@ -1224,7 +1241,7 @@
         sel = new Set([ex.id]);
         refreshSelection();
         const nm = tr(def.name);
-        toast(L(nm + 'は1つだけ置けます。今ある' + nm + 'を選びました', 'Only one ' + nm.toLowerCase() + ' per table. Selected the existing one.'));
+        toast(L('{name}は1つだけ置けます。今ある{name}を選びました', 'Only one {name} per table. Selected the existing one.', { name: nm }));
         return;
       }
     }
@@ -1389,11 +1406,82 @@
     return h('div', { class: 'insp-head' }, icon, h('div', null, h('div', { class: 'insp-name', text: title }), h('div', { class: 'insp-desc', text: desc })));
   }
 
+  // テーブル設定の見出し（タブ）。項目が多いので、使う場面ごとに分けて見せる
+  const TABS = [['look', P2('見た目', 'Look')], ['rules', P2('ルール', 'Rules')], ['sound', P2('音', 'Sound')], ['keys', P2('操作', 'Controls')]];
+  let tableTab = 'look';
+
+  // ---- 音の設定。選んだものはその場で鳴らす
+  const SONG_LIST = [
+    ['none', P2('音楽なし', 'No music'), P2('効果音だけで遊ぶ', 'Sound effects only')],
+    ['neon', P2('ネオン', 'Neon'), P2('80年代風シンセサイザー', '1980s-style synthesizers')],
+    ['arcade', P2('アーケード', 'Arcade'), P2('明るいゲーム機の音', 'Bright video-game tones')],
+    ['rock', P2('ロックンロール', 'Rock and roll'), P2('いちばん速い。ギターとブギー', 'The fastest: guitar and boogie')],
+    ['jazz', P2('ジャズ', 'Jazz'), P2('歩くベースとビブラフォン', 'Walking bass and vibraphone')],
+    ['space', P2('スペース', 'Space'), P2('ゆったりした電子音', 'Slow, floating electronics')],
+    ['matsuri', P2('お祭り', 'Festival'), P2('和太鼓と笛', 'Japanese taiko drums and flute')],
+  ];
+  const KIT_LIST = [
+    ['modern', P2('モダン', 'Modern'), P2('曲の音階に合わせて鳴る、今の台の音', 'Today\'s machines, in tune with the music')],
+    ['classic', P2('クラシック', 'Classic'), P2('本物の鐘と電磁石。1960〜70年代の台の音', 'Real bells and solenoids, as in the 1960s and 70s')],
+    ['retro', P2('レトロゲーム', 'Retro game'), P2('8ビットの電子音', '8-bit beeps')],
+  ];
+  let speaker = null, previewTimers = [];
+  function stopPreview() {
+    previewTimers.forEach(clearTimeout);
+    previewTimers = [];
+    if (speaker) speaker.stopMusic(0.2);
+    const b = document.getElementById('previewStop');
+    if (b) b.disabled = true;
+  }
+  function preview(song, kit) {
+    stopPreview();
+    if (!speaker) speaker = E.makeAudio(true);
+    speaker.unlock();
+    if (kit) {
+      speaker.setKit(kit);
+      ['bumper', 'bumper', 'sling', 'target', 'drop', 'roll', 'hole', 'bonus'].forEach((n, i) => previewTimers.push(setTimeout(() => speaker.play(n, 900, i % 2 ? 0.5 : -0.5), i * 330 + (n === 'bonus' ? 350 : 0))));
+      return;
+    }
+    if (song === 'none') return;
+    speaker.music(song, 1);
+    previewTimers.push(setTimeout(stopPreview, 20000));
+    const b = document.getElementById('previewStop');
+    if (b) b.disabled = false;
+  }
+  function choices(key, list, T, label) {
+    const box = h('div', { class: 'choices', role: 'radiogroup', 'aria-label': label });
+    const items = list.map(([v, name, note]) => h('button', { type: 'button', role: 'radio', class: 'choice', 'data-v': v, onclick: () => {
+      if (T[key] !== v) { T[key] = v; commit(); }
+      show();
+      if (key === 'sfx') preview(null, v); else preview(v);
+    } }, h('b', { text: tr(name) }), h('span', { text: tr(note) })));
+    const show = () => items.forEach((b) => { const on = b.dataset.v === T[key]; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+    show();
+    inspFields.push({ refresh: show });
+    box.append(...items);
+    return box;
+  }
+
   function tablePanel() {
     const T = project.table;
-    const root = h('div');
+    const root = h('div', { class: 'table-panel' });
+    const add = (tab, s) => { s.dataset.tab = tab; s.hidden = tab !== tableTab; root.append(s); return s; };
     root.append(head(null, L('テーブル設定', 'Table settings'), L('パーツをクリックすると、そのパーツの設定に切り替わります。', 'Click a part to edit that part instead.')));
-    root.append(sec(L('ゲームのタイトル', 'Game title'), field({ kind: 'text', key: 'title', label: '' }, project, () => { titleInput.value = project.title; })));
+    root.append(h('div', { class: 'tabs', role: 'tablist' }, ...TABS.map(([id, name]) => h('button', { type: 'button', role: 'tab', 'data-tab-id': id, 'aria-selected': String(id === tableTab), text: tr(name), onclick: () => {
+      tableTab = id;
+      stopPreview();
+      root.querySelectorAll('[data-tab]').forEach((s) => { s.hidden = s.dataset.tab !== id; });
+      root.querySelectorAll('[data-tab-id]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tabId === id)));
+      inspector.scrollTop = 0;
+    } }))));
+    root.append(h('section', { class: 'sec check', id: 'checkSec' }));
+    // 外観モード中は、同じ設定が画面上のパネルに出ているので省く
+    if (!look.on || narrow.matches) {
+      add('look', sec(L('見た目（立体・平面）', 'Look (3D / flat)'), ...lookFields(T, () => { buildInspector(); buildLookPanel(); }),
+        look.on ? h('button', { class: 'btn', type: 'button', style: 'width:100%', text: L('視点を戻す', 'Reset view'), onclick: resetCamera })
+          : h('button', { class: 'btn', type: 'button', style: 'width:100%', text: L('外観を確認する', 'Preview the look'), onclick: () => { setLook(true); buildInspector(); } })));
+    }
+    add('look', sec(L('ゲームのタイトル', 'Game title'), field({ kind: 'text', key: 'title', label: '' }, project, () => { titleInput.value = project.title; })));
 
     const themes = h('div', { class: 'themes' });
     for (const th of THEMES) {
@@ -1407,17 +1495,9 @@
       });
       themes.append(b);
     }
-    root.append(sec(L('テーマ（ワンタッチで配色を変更）', 'Theme (one-tap color scheme)'), themes));
+    add('look', sec(L('テーマ（ワンタッチで配色を変更）', 'Theme (one-tap color scheme)'), themes));
 
-    // 外観モード中は、同じ設定が画面上のパネルに出ているので省く
-    if (!look.on || narrow.matches) {
-      const s = sec(L('見た目（立体・平面）', 'Look (3D / flat)'), ...lookFields(T, () => { buildInspector(); buildLookPanel(); }),
-        look.on ? h('button', { class: 'btn', type: 'button', style: 'width:100%', text: L('視点を戻す', 'Reset view'), onclick: resetCamera })
-          : h('button', { class: 'btn', type: 'button', style: 'width:100%', text: L('外観を確認する', 'Preview the look'), onclick: () => { setLook(true); buildInspector(); } }));
-      if (look.on) root.insertBefore(s, root.children[1]); else root.append(s);
-    }
-
-    root.append(sec(L('色と背景', 'Colors & background'),
+    add('look', sec(L('色と背景', 'Colors & background'),
       field({ kind: 'color', key: 'bg1', label: P2('背景（上）', 'Background (top)'), swatches: BG_SWATCHES }, T),
       field({ kind: 'color', key: 'bg2', label: P2('背景（下）', 'Background (bottom)'), swatches: BG_SWATCHES }, T),
       field({ kind: 'seg', key: 'pattern', label: P2('背景の模様', 'Pattern'), options: [['none', P2('なし', 'None')], ['stars', P2('星', 'Stars')],
@@ -1426,13 +1506,13 @@
       field({ kind: 'color', key: 'ballColor', label: P2('ボールの色', 'Ball color') }, T),
       ...bgImageFields(T)));
 
-    root.append(sec(L('ルール', 'Rules'),
+    add('rules', sec(L('ルール', 'Rules'),
       field(range('balls', P2('ボールの数', 'Balls per game'), 1, 9, 1), T),
       field(range('ballSave', P2('ボールセーブ（秒）', 'Ball save (sec)'), 0, 20, 1, P2('発射直後に落ちたら1回戻る', 'A ball lost right after launch comes back once')), T),
       field(range('gravity', P2('重力', 'Gravity'), 0.5, 1.8, 0.05, P2('大きいほどボールが速い', 'Higher = faster ball')), T),
       field(range('ballSize', P2('ボールの大きさ', 'Ball size'), 7, 20, 1), T)));
 
-    root.append(sec(L('台揺らし・TILT', 'Nudge & TILT'),
+    add('rules', sec(L('台揺らし・TILT', 'Nudge & TILT'),
       field({ kind: 'check', key: 'nudge', label: P2('台を揺らせる（上へサッとはらう / ↑キー）', 'Allow nudging (flick up / ↑ key)') }, T),
       field({ kind: 'check', key: 'shake', label: P2('スマホを振っても揺らせる', 'Shake the phone to nudge') }, T),
       field({ kind: 'check', key: 'tilt', label: P2('揺らしすぎるとTILT', 'Too much nudging causes TILT') }, T),
@@ -1440,20 +1520,24 @@
         P2('短い間に何度も揺らすと警告。回数を超えるとTILT（フリッパーが止まり、そのボールを失う）',
           'Nudging repeatedly gives a warning. Go past the limit and it\'s TILT (flippers stop and the ball is lost)')), T)));
 
-    root.append(sec(L('キー設定（パソコンで遊ぶとき）', 'Keyboard controls (PC)'), keyConfigFields(T)));
+    add('sound', sec(L('BGM', 'Music'), h('p', { class: 'note', text: L('選ぶと、その場で試聴できます', 'Pick one to hear it right away') }),
+      choices('music', SONG_LIST, T, L('BGM', 'Music')),
+      h('button', { class: 'btn', id: 'previewStop', type: 'button', style: 'width:100%', disabled: true, text: L('試聴を止める', 'Stop preview'), onclick: stopPreview })));
+    add('sound', sec(L('効果音の種類', 'Sound effects'), choices('sfx', KIT_LIST, T, L('効果音の種類', 'Sound effects')),
+      h('p', { class: 'note', text: L('音量は、遊ぶ人が一時停止の画面で変えられます。', 'Players can change the volume on the pause screen.') })));
 
-    root.append(sec(L('ゲーム画面の言語', 'Game language'),
-      field({ kind: 'seg', key: 'lang', label: '', options: [['auto', P2('自動（遊ぶ人の言語）', 'Auto (player\'s language)')], ['ja', '日本語'], ['en', 'English']],
+    add('keys', sec(L('キー設定（パソコンで遊ぶとき）', 'Keyboard controls (PC)'), keyConfigFields(T)));
+
+    add('keys', sec(L('ゲーム画面の言語', 'Game language'),
+      field({ kind: 'seg', key: 'lang', label: '', options: [['auto', P2('自動（遊ぶ人の言語）', 'Auto (player\'s language)')], ...Object.keys(LANGS).map((k) => [k, LANGS[k]])],
         help: P2('書き出したゲームのボタンや説明の言語です', 'Language of the buttons and instructions in the exported game') }, T)));
-
-    root.append(h('section', { class: 'sec', id: 'checkSec' }));
 
     const adv = h('details', null, h('summary', { text: L('テーブルの大きさ・対称軸', 'Table size & mirror axis') }),
       field({ kind: 'number', key: 'width', label: P2('幅', 'Width'), min: 300, max: 1400 }, T, () => fitView()),
       field({ kind: 'number', key: 'height', label: P2('高さ', 'Height'), min: 400, max: 2400 }, T, () => fitView()),
       field({ kind: 'number', key: 'mirrorX', label: P2('左右対称の軸（X）', 'Mirror axis (X)'), help: P2('「左右反転コピー」の基準', 'Used by "Mirror copy"'), min: 0, max: 2400 }, T),
       h('p', { class: 'note', text: L('大きさを変えても外壁は自動では動きません。パーツを動かして合わせてください。', 'Changing the size does not move the outer walls. Move the parts to fit.') }));
-    root.append(sec(null, adv));
+    add('rules', sec(null, adv));
     setTimeout(refreshChecks);
     return root;
   }
@@ -1568,8 +1652,8 @@
     commit();
     buildInspector();
     const name = E.keyLabel(c, lang);
-    toast(from ? L(name + ' を「' + tr(from) + '」から付け替えました', 'Moved ' + name + ' from "' + tr(from) + '"')
-      : L(name + ' を割り当てました', 'Assigned ' + name));
+    toast(from ? L('{name} を「{from}」から付け替えました', 'Moved {name} from "{from}"', { name, from: tr(from) })
+      : L('{name} を割り当てました', 'Assigned {name}', { name }));
   }
 
   // 背景画像の調整モード（テーブル上のドラッグ・ホイールが画像の移動・拡大になる）
@@ -1610,8 +1694,8 @@
       commit();
       refreshSelection();
       const kb = Math.round(T.bgImage.length * 0.75 / 1024);
-      toast(L('背景画像を設定しました（' + kb + 'KB）。右のパネルで位置や濃さを調整できます',
-        'Background image set (' + kb + 'KB). Adjust position and opacity in the right panel.'));
+      toast(L('背景画像を設定しました（{kb}KB）。右のパネルで位置や濃さを調整できます',
+        'Background image set ({kb}KB). Adjust position and opacity in the right panel.', { kb }));
     };
     img.onerror = () => { URL.revokeObjectURL(url); toast(L('この画像は読み込めませんでした', 'Could not load this image'), 'error'); };
     img.src = url;
@@ -1624,9 +1708,9 @@
     const counts = {};
     for (const o of project.objects) counts[o.type] = (counts[o.type] || 0) + 1;
     box.innerHTML = '';
-    box.append(h('h3', { text: L('チェック', 'Check') }),
-      h('ul', { class: 'warns' }, warns.length ? warns.map((w) => h('li', { text: w })) : h('li', { class: 'good', text: L('✓ 遊べる状態です！', '✓ Ready to play!') })),
-      h('div', { class: 'counts' }, PARTS.filter((p) => counts[p.type]).map((p) => h('span', { text: tr(p.name) + ' ×' + counts[p.type] }))));
+    box.append(h('ul', { class: 'warns' }, warns.length ? warns.map((w) => h('li', { text: w })) : h('li', { class: 'good', text: L('✓ 遊べる状態です！', '✓ Ready to play!') })),
+      h('details', null, h('summary', { text: L('{n}個のパーツ', '{n} parts', { n: project.objects.length }) }),
+        h('div', { class: 'counts' }, PARTS.filter((p) => counts[p.type]).map((p) => h('span', { text: tr(p.name) + ' ×' + counts[p.type] })))));
   }
 
   function checkProject() {
@@ -1635,7 +1719,7 @@
     if (!objs.some((o) => o.type === 'flipper' && E.flipperButton(o) === 'left')) w.push(L('左ボタンで動くフリッパーがありません', 'No flipper on the left button'));
     if (!objs.some((o) => o.type === 'flipper' && E.flipperButton(o) === 'right')) w.push(L('右ボタンで動くフリッパーがありません', 'No flipper on the right button'));
     const out = objs.filter((o) => { const b = bounds(o); return b.x1 < 0 || b.y1 < 0 || b.x0 > T.width || b.y0 > T.height; }).length;
-    if (out) w.push(L('テーブルの外に出ているパーツが' + out + '個あります', out + ' part(s) are outside the table'));
+    if (out) w.push(L('テーブルの外に出ているパーツが{n}個あります', '{n} part(s) are outside the table', { n: out }));
     return w;
   }
 
@@ -1654,7 +1738,7 @@
     for (const o of list) counts[o.type] = (counts[o.type] || 0) + 1;
     const one = Object.keys(counts).length === 1;
     const root = h('div');
-    root.append(head(one ? list[0] : null, one ? partName(list[0]) + ' ×' + list.length : L(list.length + '個のパーツを選択中', list.length + ' parts selected'),
+    root.append(head(one ? list[0] : null, one ? partName(list[0]) + ' ×' + list.length : L('{n}個のパーツを選択中', '{n} parts selected', { n: list.length }),
       L('共通の設定はまとめて変更できます。移動・複製・左右反転コピー・削除もまとめてできます。',
         'Settings they share can be changed for all of them at once. You can also move, duplicate, mirror-copy or delete them together.')));
     if (!one) root.append(sec(L('選択中のパーツ', 'Selected parts'), h('div', { class: 'counts' }, PARTS.filter((p) => counts[p.type]).map((p) => h('span', { text: tr(p.name) + ' ×' + counts[p.type] })))));
@@ -1776,7 +1860,7 @@
     if (!sel.size) return;
     clipboard = JSON.stringify(selected());
     pasteN = 0;
-    toast(L(sel.size + '個コピーしました', 'Copied ' + sel.size + ' part(s)'));
+    toast(L('{n}個コピーしました', 'Copied {n} part(s)', { n: sel.size }));
   }
 
   function paste(at) {
@@ -1901,10 +1985,10 @@
       const cv = h('canvas'), name = tr(t.name);
       const card = h('button', { class: 'tpl', type: 'button' }, cv, h('b', { text: name }), h('small', { text: tr(t.desc) }));
       card.addEventListener('click', () => {
-        if (!first && isDirty() && !confirm(L('今のテーブルを「' + name + '」に置き換えます。よろしいですか？', 'Replace the current table with "' + name + '"?'))) return;
+        if (!first && isDirty() && !confirm(L('今のテーブルを「{name}」に置き換えます。よろしいですか？', 'Replace the current table with "{name}"?', { name }))) return;
         loadProject(t.project);
         closeModal('#tplModal');
-        toast(L('「' + name + '」を読み込みました。パーツを足したり消したりしてみよう！', 'Loaded "' + name + '". Now add and remove parts!'));
+        toast(L('「{name}」を読み込みました。パーツを足したり消したりしてみよう！', 'Loaded "{name}". Now add and remove parts!', { name }));
       });
       grid.append(card);
       thumbs.push([cv, t.project]);
@@ -1978,10 +2062,10 @@
         const text = String(rd.result);
         const data = /^\s*</.test(text) ? E.extractProjectFromHTML(text) : JSON.parse(text);
         if (!data || typeof data !== 'object' || !Array.isArray(data.objects)) throw new Error('not a pinball project');
-        if (isDirty() && !confirm(L('今のテーブルを閉じて「' + file.name + '」を開きます。よろしいですか？', 'Close the current table and open "' + file.name + '"?'))) return;
+        if (isDirty() && !confirm(L('今のテーブルを閉じて「{name}」を開きます。よろしいですか？', 'Close the current table and open "{name}"?', { name: file.name }))) return;
         loadProject(data);
         closeModal('#tplModal');
-        toast(L('「' + project.title + '」を開きました', 'Opened "' + project.title + '"'));
+        toast(L('「{name}」を開きました', 'Opened "{name}"', { name: project.title }));
       } catch (err) {
         toast(L('このファイルは読み込めませんでした', 'Could not open this file'), 'error');
       }
@@ -1993,6 +2077,7 @@
   const playFrame = $('#playFrame'), playArea = $('#playArea'), deviceEl = $('#device');
   function openPlay() {
     hideMenu();
+    stopPreview();
     const warns = checkProject();
     if (warns.length) toast('⚠ ' + warns[0]);
     startPlay();
@@ -2045,7 +2130,7 @@
     const name = safeName($('#exportName').value) + '.html';
     download(E.buildStandaloneHTML(project, ENGINE_SRC), name, 'text/html');
     closeModal('#exportModal');
-    toast(L('「' + name + '」を書き出しました！ ダブルクリックで遊べます', 'Exported "' + name + '"! Double-click it to play.'));
+    toast(L('「{name}」を書き出しました！ ダブルクリックで遊べます', 'Exported "{name}"! Double-click it to play.', { name }));
   }
 
   // ================================================================
@@ -2067,7 +2152,7 @@
     $('#exportName').addEventListener('keydown', (e) => { if (e.key === 'Enter') doExport(); });
     $('#playClose').addEventListener('click', closePlay);
     $('#playRestart').addEventListener('click', startPlay);
-    $('#btnLang').addEventListener('click', () => setLang(lang === 'ja' ? 'en' : 'ja'));
+    $('#btnLang').addEventListener('change', (e) => { setLang(e.target.value); e.target.blur(); });
     document.querySelectorAll('#deviceSeg button').forEach((b) => b.addEventListener('click', () => setDevice(b.dataset.dev)));
     const zoomBy = (f) => { const x = stageWrap.clientWidth / 2, y = stageWrap.clientHeight / 2; if (in3D()) zoomCamera(x, y, f); else zoomAt(x, y, view.s * f); };
     $('#zoomIn').addEventListener('click', () => zoomBy(1.25));
@@ -2145,6 +2230,7 @@
       if (e.key === ' ') { spaceDown = false; stage.style.cursor = bgEdit ? 'move' : ''; }
     });
     window.addEventListener('blur', () => { spaceDown = false; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopPreview(); });
   }
 
   // 表示言語の切り替え（作り直せるものはすべて作り直す）

@@ -6,3 +6,4 @@ dist/
 
 # Internal notes (not published)
 internal/
+tests/out/

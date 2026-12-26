@@ -34,6 +34,8 @@
     "keysNudgeR": "Period",
     "keysNudgeUp": "ArrowUp",
     "lang": "auto",
+    "music": "neon",
+    "sfx": "modern",
     "view": "3d",
     "camTilt": 36,
     "camFollow": true,

@@ -10,7 +10,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' file: 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f1220">
+<meta name="theme-color" content="#22363c">
 <meta name="description" content="Build your own pinball game in the browser and export it as a single HTML file. / ブラウザで自分だけのピンボールを作って、1つのHTMLファイルとして書き出せるツール。">
 <meta name="author" content="FUJIYAMA2236">
 <title>ピンボールメーカー</title>
@@ -36,8 +36,15 @@
   </div>
   <input class="title-input" id="titleInput" maxlength="40" spellcheck="false" data-i18n-title="title.t">
   <div class="spacer"></div>
-  <button class="tb lang" id="btnLang" data-i18n-title="lang.t">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span data-i18n="lang">English</span></button>
+  <label class="tb lang">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+    <select id="btnLang" data-i18n-title="lang.t">
+      <option value="ja" lang="ja">日本語</option>
+      <option value="en" lang="en">English</option>
+      <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+      <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+    </select>
+  </label>
   <button class="tb icon" id="btnHelp" data-i18n-title="help.t">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></button>
   <button class="tb play" id="btnPlay" data-i18n-title="play.t">
@@ -77,13 +84,13 @@
 
 <footer class="statusbar">
   <span class="status" id="status"></span>
-  <span class="credit">© 2026 FUJIYAMA2236 · MIT License</span>
+  <span class="credit">© 2026 FUJIYAMA2236, MIT License</span>
 </footer>
 
 <!-- ひな形を選ぶ / Choose a template -->
 <div class="modal" id="tplModal">
   <div class="dialog wide">
-    <div class="dlg-head"><h2 id="tplTitle"></h2><button class="x" data-close>×</button></div>
+    <div class="dlg-head"><h2 id="tplTitle"></h2><button class="x" data-close data-i18n-title="close.t">×</button></div>
     <p class="dlg-lead" id="tplLead"></p>
     <div class="tpl-grid" id="tplGrid"></div>
     <div class="dlg-foot">
@@ -113,7 +120,7 @@
 <!-- 書き出し / Export -->
 <div class="modal" id="exportModal">
   <div class="dialog">
-    <div class="dlg-head"><h2 data-i18n="exportTitle">HTMLとして書き出す</h2><button class="x" data-close>×</button></div>
+    <div class="dlg-head"><h2 data-i18n="exportTitle">HTMLとして書き出す</h2><button class="x" data-close data-i18n-title="close.t">×</button></div>
     <p class="dlg-lead" data-i18n="exportLead"></p>
     <label class="field-label" data-i18n="fileName">ファイル名</label>
     <div class="file-row"><input id="exportName" spellcheck="false"><span>.html</span></div>
@@ -138,13 +145,31 @@
         <li>You may publish and share your games freely. Please keep the license notice (MIT, for the engine) inside the HTML.</li>
       </ul>
     </div>
+    <div class="tips" data-lang="zh-Hans">
+      <h3>在手机上玩</h3>
+      <ul>
+        <li>把导出的文件放到网上（Cloudflare Pages、Netlify Drop 等），发送网址，任何人都能玩。</li>
+        <li>也可以把文件直接发到手机，用浏览器打开。</li>
+        <li>导出的 HTML 可以用本编辑器的“打开”重新读取并编辑。</li>
+        <li>做好的游戏可以自由公开、分发。请保留 HTML 中的许可声明（引擎部分的 MIT 许可）。</li>
+      </ul>
+    </div>
+    <div class="tips" data-lang="zh-Hant">
+      <h3>在手機上玩</h3>
+      <ul>
+        <li>把匯出的檔案放到網路上（Cloudflare Pages、Netlify Drop 等），傳送網址，任何人都能玩。</li>
+        <li>也可以把檔案直接傳到手機，用瀏覽器開啟。</li>
+        <li>匯出的 HTML 可以用本編輯器的「開啟」重新讀取並編輯。</li>
+        <li>做好的遊戲可以自由公開、散布。請保留 HTML 中的授權聲明（引擎部分的 MIT 授權）。</li>
+      </ul>
+    </div>
   </div>
 </div>
 
 <!-- 使い方・ライセンス / How to use & License -->
 <div class="modal" id="helpModal">
   <div class="dialog wide">
-    <div class="dlg-head"><h2 data-i18n="helpTitle">使い方・ライセンス</h2><button class="x" data-close>×</button></div>
+    <div class="dlg-head"><h2 data-i18n="helpTitle">使い方・ライセンス</h2><button class="x" data-close data-i18n-title="close.t">×</button></div>
 
     <div class="help" data-lang="ja">
       <section>
@@ -156,7 +181,9 @@
         <p>右のパネルで色・得点・強さなどを変更。複数のパーツを選ぶと、共通の設定（色など）をまとめて変えられます。何も選んでいないときはテーブル全体（テーマ・背景画像・ボール数・台揺らし/TILT・パソコンのキー設定・ゲームの言語など）の設定です。画像ファイルをウィンドウへドロップすると背景画像になります。</p>
         <h3>4. 外観を確かめる</h3>
         <p>テーブルの下の「外観」（<kbd>V</kbd>）で、書き出したゲームと同じ見た目に切り替わります。立体（3D）か平面（2D）か、カメラの傾き、部品の高さを選べます。立体のままパーツを選んで動かすこともできます。</p>
-        <h3>5. 遊んでみる → 書き出す</h3>
+        <h3>5. 音を選ぶ</h3>
+        <p>何も選んでいないときの右のパネルで「音」を開くと、BGMと効果音の種類を選べます。押すとその場で試聴できます。</p>
+        <h3>6. 遊んでみる、そして書き出す</h3>
         <p>「テストプレイ」ですぐに試せます。完成したら「HTML書き出し」。スマホでもそのまま遊べます。</p>
       </section>
       <section>
@@ -197,7 +224,9 @@
         <p>Change color, points, strength and more in the right panel. Select several parts to change the settings they share (color etc.) all at once. With nothing selected it shows the table settings (theme, background image, balls, nudge/TILT, keyboard controls, game language…). Drop an image file onto the window to use it as the background.</p>
         <h3>4. Check the look</h3>
         <p>"Look" below the table (<kbd>V</kbd>) shows the table exactly as it appears in the exported game. Choose 3D or flat, the camera tilt and the part height. You can select and move parts in 3D, too.</p>
-        <h3>5. Play, then export</h3>
+        <h3>5. Choose the sound</h3>
+        <p>With nothing selected, open "Sound" in the right panel to pick the music and the style of the sound effects. Click one to hear it.</p>
+        <h3>6. Play, then export</h3>
         <p>Try it right away with "Test play". When you're done, "Export HTML" — it plays on phones too.</p>
       </section>
       <section>
@@ -228,14 +257,106 @@
       </section>
     </div>
 
+    <div class="help" data-lang="zh-Hans">
+      <section>
+        <h3>1. 放置部件</h3>
+        <p>把左侧的“部件”拖到球台上。点击部件则会添加到画面中央。</p>
+        <h3>2. 移动和变形</h3>
+        <p>拖动部件即可移动。选择后拖动白色 ●（控制点），可以改变长度、方向和大小。</p>
+        <h3>3. 细致调整</h3>
+        <p>在右侧面板更改颜色、得分、力度等。选择多个部件时，可以一起修改共同的设置（颜色等）。什么都没选时，显示整个球台的设置（主题、背景图片、弹珠数量、推台等）。</p>
+        <h3>4. 查看外观</h3>
+        <p>用球台下方的“外观”（<kbd>V</kbd>）切换到与导出的游戏相同的样子。可以选择立体（3D）或平面（2D）、镜头倾斜和部件高度。在立体画面中也能选择、移动部件。</p>
+        <h3>5. 选择声音</h3>
+        <p>什么都没选时，在右侧面板打开“声音”，可以选择背景音乐和音效风格。点击即可试听。</p>
+        <h3>6. 试玩并导出</h3>
+        <p>用“试玩”马上体验。完成后点击“导出 HTML”，在手机上也能直接玩。</p>
+      </section>
+      <section>
+        <h3>鼠标与触摸操作</h3>
+        <table class="keys">
+          <tr><td>拖动空白处</td><td>框选</td></tr>
+          <tr><td>Shift + 拖动</td><td>沿水平或垂直方向移动、变形（方向控制点每 45° 一档）</td></tr>
+          <tr><td>Shift / Ctrl + 点击</td><td>加入或取消选择</td></tr>
+          <tr><td>再次点击同一位置</td><td>选择重叠在下面的部件</td></tr>
+          <tr><td>右键 / 长按</td><td>菜单</td></tr>
+          <tr><td>滚轮 / 双指捏合</td><td>缩放</td></tr>
+          <tr><td>空格 + 拖动 / 右键拖动</td><td>移动画面</td></tr>
+          <tr><td>外观（立体）中拖动空白处</td><td>旋转视角（空格 + 拖动为平移）</td></tr>
+        </table>
+        <h3>键盘</h3>
+        <table class="keys">
+          <tr><td><kbd>Delete</kbd></td><td>删除</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>撤销 / 重做</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>复制一份</td></tr>
+          <tr><td><kbd>M</kbd></td><td>镜像复制</td></tr>
+          <tr><td><kbd>V</kbd></td><td>切换编辑 / 外观</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>复制 / 粘贴</td></tr>
+          <tr><td>方向键（+Shift）</td><td>移动 1（10）</td></tr>
+          <tr><td><kbd>Alt</kbd> + 拖动</td><td>不吸附移动</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>试玩</td></tr>
+        </table>
+        <p class="note">作品会自动保存在浏览器中。要带到其他电脑时，请用“保存”存成文件。</p>
+      </section>
+    </div>
+
+    <div class="help" data-lang="zh-Hant">
+      <section>
+        <h3>1. 放置零件</h3>
+        <p>把左側的「零件」拖到檯面上。點擊零件則會加到畫面中央。</p>
+        <h3>2. 移動和變形</h3>
+        <p>拖曳零件即可移動。選取後拖曳白色 ●（控制點），可以改變長度、方向和大小。</p>
+        <h3>3. 細部調整</h3>
+        <p>在右側面板更改顏色、得分、力道等。選取多個零件時，可以一起修改共同的設定（顏色等）。什麼都沒選時，顯示整個檯面的設定（主題、背景圖片、彈珠數量、推檯等）。</p>
+        <h3>4. 檢視外觀</h3>
+        <p>用檯面下方的「外觀」（<kbd>V</kbd>）切換到與匯出的遊戲相同的樣子。可以選擇立體（3D）或平面（2D）、鏡頭傾斜和零件高度。在立體畫面中也能選取、移動零件。</p>
+        <h3>5. 選擇聲音</h3>
+        <p>什麼都沒選時，在右側面板開啟「聲音」，可以選擇背景音樂和音效風格。點擊即可試聽。</p>
+        <h3>6. 試玩並匯出</h3>
+        <p>用「試玩」馬上體驗。完成後點擊「匯出 HTML」，在手機上也能直接玩。</p>
+      </section>
+      <section>
+        <h3>滑鼠與觸控操作</h3>
+        <table class="keys">
+          <tr><td>拖曳空白處</td><td>框選</td></tr>
+          <tr><td>Shift + 拖曳</td><td>沿水平或垂直方向移動、變形（方向控制點每 45° 一檔）</td></tr>
+          <tr><td>Shift / Ctrl + 點擊</td><td>加入或取消選取</td></tr>
+          <tr><td>再次點擊同一位置</td><td>選取重疊在下面的零件</td></tr>
+          <tr><td>右鍵 / 長按</td><td>選單</td></tr>
+          <tr><td>滾輪 / 雙指捏合</td><td>縮放</td></tr>
+          <tr><td>空白鍵 + 拖曳 / 右鍵拖曳</td><td>移動畫面</td></tr>
+          <tr><td>外觀（立體）中拖曳空白處</td><td>旋轉視角（空白鍵 + 拖曳為平移）</td></tr>
+        </table>
+        <h3>鍵盤</h3>
+        <table class="keys">
+          <tr><td><kbd>Delete</kbd></td><td>刪除</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>復原 / 重做</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>再製</td></tr>
+          <tr><td><kbd>M</kbd></td><td>鏡像複製</td></tr>
+          <tr><td><kbd>V</kbd></td><td>切換編輯 / 外觀</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>複製 / 貼上</td></tr>
+          <tr><td>方向鍵（+Shift）</td><td>移動 1（10）</td></tr>
+          <tr><td><kbd>Alt</kbd> + 拖曳</td><td>不吸附移動</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>試玩</td></tr>
+        </table>
+        <p class="note">作品會自動儲存在瀏覽器中。要帶到其他電腦時，請用「儲存」存成檔案。</p>
+      </section>
+    </div>
+
     <div class="about">
       <h3 data-lang="ja">このツールについて</h3>
       <h3 data-lang="en">About</h3>
+      <h3 data-lang="zh-Hans">关于本工具</h3>
+      <h3 data-lang="zh-Hant">關於本工具</h3>
       <p><b>Pinball Maker / ピンボールメーカー</b><br>Copyright © 2026 FUJIYAMA2236</p>
       <p data-lang="ja">MITライセンスで公開しています。ツールで作ったゲーム（書き出したHTML）は、作った人が自由に公開・配布・販売できます。その際、HTML内に自動で入るライセンス表記は残してください。背景に使う画像は、使う権利のあるものを選んでください。</p>
       <p data-lang="en">Released under the MIT License. Games you make with this tool (the exported HTML) are yours to publish, share or sell. Please keep the license notice that is automatically included in the HTML. Only use background images you have the right to use.</p>
-      <p data-lang="ja">外部のライブラリ・フォント・画像・音声は使っていません（文字は端末に入っているフォント、効果音はブラウザ内で合成）。</p>
-      <p data-lang="en">No third-party libraries, fonts, images or sounds are included (text uses fonts already on your device; sound effects are synthesized in the browser).</p>
+      <p data-lang="zh-Hans">以 MIT 许可公开。用本工具制作的游戏（导出的 HTML），作者可以自由公开、分发和出售。届时请保留自动写入 HTML 的许可声明。背景图片请使用您有权使用的图片。</p>
+      <p data-lang="zh-Hant">以 MIT 授權公開。用本工具製作的遊戲（匯出的 HTML），作者可以自由公開、散布和販售。屆時請保留自動寫入 HTML 的授權聲明。背景圖片請使用您有權使用的圖片。</p>
+      <p data-lang="ja">外部のライブラリ・フォント・画像・音声は使っていません（文字は端末に入っているフォント、音楽と効果音はブラウザ内で合成）。</p>
+      <p data-lang="en">No third-party libraries, fonts, images or sounds are included (text uses fonts already on your device; music and sound effects are synthesized in the browser).</p>
+      <p data-lang="zh-Hans">没有使用任何第三方库、字体、图片或音频（文字使用设备自带的字体，音乐和音效在浏览器中合成）。</p>
+      <p data-lang="zh-Hant">沒有使用任何第三方函式庫、字型、圖片或音訊（文字使用裝置內建的字型，音樂和音效在瀏覽器中合成）。</p>
       <details>
         <summary>MIT License</summary>
         <pre class="license">MIT License
@@ -271,6 +392,7 @@ SOFTWARE.</pre>
 
 <script src="js/engine.js"></script>
 <script src="js/templates.js"></script>
+<script src="js/i18n-zh.js"></script>
 <script src="js/editor.js"></script>
 </body>
 </html>

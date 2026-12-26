@@ -4,7 +4,7 @@
 
 Build **your own pinball game** in the browser and export it as **a single HTML file**.
 Exported games run on phones and desktops — just open the file. No install, no server.
-Games can look **3D** or **flat (2D)**.
+Games can look **3D** or **flat (2D)**, with six music tracks and three sets of sound effects to choose from.
 
 Copyright © 2026 FUJIYAMA2236 — [MIT License](LICENSE)
 
@@ -21,8 +21,8 @@ Your work is autosaved in the browser. Use **Save** to keep a `.pinball.json` fi
 
 ## Languages
 
-- **Editor**: switch with the "English / 日本語" button at the top right. The first time, it follows your browser language; your choice is remembered.
-- **Exported games**: choose **Auto (the player's browser language)**, Japanese or English under *Game language* in the table settings. In test play, "Auto" uses the editor's current language.
+- **Editor**: 日本語, English, 简体中文 and 繁體中文. Switch with the globe at the top right. The first time, it follows your browser language; your choice is remembered.
+- **Exported games**: choose **Auto (the player's browser language)**, or one of the four languages under *Game language* in the table settings. In test play, "Auto" uses the editor's current language.
 
 ## Samples
 
@@ -73,6 +73,8 @@ Your work is autosaved in the browser. Use **Save** to keep a `.pinball.json` fi
 
 **Look (3D / flat)**: "Look" below the table shows it exactly as it appears in the exported game; you can select and move parts there, too. Choose 3D or flat, the *camera tilt* (0 = straight down; slightly reduced on tall phone screens so the table stays large) and the *part height* (walls, curves, posts, bumpers and slingshots also have their own *Height*). The look never changes how the ball moves. Projects made with earlier versions open flat; switch them to 3D with one click. 3D uses WebGL2; on devices without it, or when it runs slowly, the game lowers the quality or shows the flat view automatically.
 
+**Sound**: pick the music and the sound effects in the *Sound* tab of the table settings; each choice plays right away. Music: none, Neon, Arcade, Rock'n'roll, Jazz, Space or Festival — it builds up as the multiplier rises. Effects: Modern, Classic (bells) or Retro. Projects made with earlier versions open without music. Players can set the music and effects volume separately on the pause screen.
+
 **Background image**: choose one in the table settings or drop an image file onto the window. By default it is shown only *inside the frame* (the area enclosed by walls, curves and flippers is detected automatically) and anything outside is trimmed. Use *Adjust by dragging on the table* to move/zoom it, and *Image opacity* to make parts stand out. *Color behind the image* sets what shows through a faded image or the margins of "Whole image" ("None" keeps the background gradient).
 
 **Ball save**: a ball lost right after launch comes back once. The default is 2 seconds (change it under *Rules*).
@@ -85,7 +87,7 @@ Your work is autosaved in the browser. Use **Save** to keep a `.pinball.json` fi
 |---|---|---|
 | Left flipper | Tap the left half | `Z` / `←` / left `Shift` |
 | Right flipper | Tap the right half | `/` / `→` / right `Shift` |
-| Launch | Hold, then release (longer = stronger) | Hold and release `Space` / `↓` |
+| Launch | Hold, then release (longer = stronger) | Hold and release `Space` / `Enter` / `↓` |
 | Nudge | Flick up / shake the phone | `X` (up-left) / `.` (up-right) / `↑` (up) |
 | Pause | ❚❚ at the top right | `P` / `Esc` |
 
@@ -113,7 +115,7 @@ The desktop keys above are the defaults. In the editor, *Keyboard controls (PC)*
 - **Background images**: only use images you have the right to use
 - **Third-party code/assets**: none bundled. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
   - Text uses fonts already installed on the viewer's device (referenced by name only; no font files are distributed)
-  - Sound effects are synthesized at run time with the Web Audio API
+  - Music and sound effects were made for this project and are synthesized at run time with the Web Audio API
   - The scripts in `tools/` use only Node.js built-in modules (they are not needed to run the tool)
 
 ## Files
@@ -125,10 +127,13 @@ public/                  The whole tool (only the contents of this folder go on 
   js/engine.js           Game engine (physics, 3D / flat rendering, touch input, sound)
   js/editor.js           Editor (parts, look preview, inspector, export)
   js/templates.js        Templates and sample data
+  js/i18n-zh.js          Chinese text for the editor (Simplified / Traditional)
   samples/               Sample games and projects
   404.html, _headers     "Page not found" page and security headers for web hosting
 tools/build-samples.js   Rebuilds public/samples/ (node tools/build-samples.js)
 tools/build-single.js    Bundles the editor into one HTML file (node tools/build-single.js → dist/pinball-maker.html)
+tests/                   Automated tests (node tests/run.js; uses Edge or Chrome)
+docs/, CLAUDE.md         Specification, history and development notes (Japanese)
 LICENSE                  MIT License
 THIRD-PARTY-NOTICES.md   Notes on third-party code and assets (none bundled)
 ```
